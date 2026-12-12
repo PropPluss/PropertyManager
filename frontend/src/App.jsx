@@ -24,7 +24,7 @@ function AuthContent() {
 }
 
 function App() {
-  const { signOutError, session } = useAuth()
+  const { signOutError, session, notice } = useAuth()
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -32,7 +32,8 @@ function App() {
         <span className="product-name">Property Manager</span>
       </header>
       <main className="auth-main">
-        <div className="auth-content">
+        <div className={session ? 'auth-content signed-in-content' : 'auth-content'}>
+          {notice && <p className="success-message auth-notice" role="status">{notice}</p>}
           {signOutError && (
             <p className="error-message" role="alert">
               {session

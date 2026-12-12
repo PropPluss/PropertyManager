@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const { once } = require('node:events');
-const { generateKeyPairSync, sign, createHmac } = require('node:crypto');
+const { generateKeyPairSync, sign, verify, createHmac } = require('node:crypto');
 const { createApp } = require('../app');
 const { createTokenVerifier } = require('../lib/supabase');
 const { requireRoles } = require('../middleware/auth');
@@ -45,6 +45,7 @@ test('protected API verifies Supabase tokens and claims', async (t) => {
   let keys = [publicJwk(signingKey, 'first-key'), publicJwk(rsaKey, 'rsa-key', 'RS256')];
   let keyRequests = 0;
   let unavailable = false;
+  let accountOverrides = {};
   const acceptedLegacyToken = token(claims(), { alg: 'HS256' });
   const verifyToken = createTokenVerifier({
     url: projectUrl,
@@ -58,8 +59,18 @@ test('protected API verifies Supabase tokens and claims', async (t) => {
         return Response.json({ keys });
       }
       if (url.pathname.endsWith('/user')) {
-        if (new Headers(options.headers).get('Authorization') === `Bearer ${acceptedLegacyToken}`) {
-          return Response.json({ id: ADMIN_ID, email: 'admin@example.test' });
+        const accessToken = new Headers(options.headers).get('Authorization')?.slice(7);
+        const [encodedHeader, encodedPayload, encodedSignature] = accessToken.split('.');
+        const header = JSON.parse(Buffer.from(encodedHeader, 'base64url'));
+        const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url'));
+        const publicKey = header.kid === 'second-key' ? rotatedKey.publicKey
+          : header.alg === 'RS256' ? rsaKey.publicKey : signingKey.publicKey;
+        const valid = header.alg === 'HS256' ? accessToken === acceptedLegacyToken
+          : verify('sha256', Buffer.from(`${encodedHeader}.${encodedPayload}`), {
+            key: publicKey, dsaEncoding: 'ieee-p1363',
+          }, Buffer.from(encodedSignature, 'base64url'));
+        if (valid) {
+          return Response.json({ id: payload.sub, email: payload.email, app_metadata: payload.app_metadata, ...accountOverrides });
         }
         return Response.json({ code: 'bad_jwt', msg: 'Rejected' }, {
           status: 401,
@@ -92,7 +103,7 @@ test('protected API verifies Supabase tokens and claims', async (t) => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
     assert.deepEqual(await response.json(), {
-      user: { id: ADMIN_ID, email: 'admin@example.test', role: 'admin' },
+      user: { id: ADMIN_ID, email: 'admin@example.test', role: 'admin', displayName: '', mustChangePassword: false },
     });
   });
 
@@ -204,6 +215,26 @@ test('protected API verifies Supabase tokens and claims', async (t) => {
     keys = [...keys, publicJwk(rotatedKey, 'second-key')];
     assert.equal((await request(token(claims(), { key: rotatedKey, kid: 'second-key' }))).status, 200);
     assert.ok(keyRequests > before);
+  });
+
+  await t.test('current account role overrides a stale JWT role', async () => {
+    accountOverrides = { app_metadata: { role: 'inspector' } };
+    const response = await request(token(claims()));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).user.role, 'inspector');
+    accountOverrides = {};
+  });
+
+  await t.test('disabled or deleted accounts cannot use existing JWTs', async () => {
+    for (const override of [
+      { app_metadata: { role: 'admin', account_disabled: true } },
+      { banned_until: new Date(Date.now() + 3600000).toISOString() },
+      { deleted_at: new Date().toISOString() },
+    ]) {
+      accountOverrides = override;
+      assert.ok([401, 403].includes((await request(token(claims()))).status));
+    }
+    accountOverrides = {};
   });
 
   await t.test('unavailable verification service returns 503 without leaking errors', async () => {

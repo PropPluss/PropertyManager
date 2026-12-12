@@ -1,4 +1,4 @@
-const { unauthorized, forbidden } = require('../lib/errors');
+const { ApiError, unauthorized, forbidden } = require('../lib/errors');
 
 function requireAuth(verifyToken) {
   return async function authenticate(req, _res, next) {
@@ -30,4 +30,11 @@ function requireRoles(...roles) {
   };
 }
 
-module.exports = { requireAuth, requireRoles };
+function requirePasswordChanged(req, _res, next) {
+  if (req.auth.mustChangePassword) {
+    return next(new ApiError(403, 'PASSWORD_CHANGE_REQUIRED', 'Schimbă parola temporară pentru a continua.'));
+  }
+  next();
+}
+
+module.exports = { requireAuth, requireRoles, requirePasswordChanged };

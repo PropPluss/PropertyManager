@@ -5,6 +5,7 @@ import { getAuthErrorMessage } from './auth-errors'
 
 export function AuthProvider({ children }) {
   const [signOutError, setSignOutError] = useState('')
+  const [notice, setNotice] = useState('')
   const [authState, setAuthState] = useState({
     session: null,
     initializing: true,
@@ -54,6 +55,7 @@ export function AuthProvider({ children }) {
   const role = ['admin', 'inspector'].includes(storedRole) ? storedRole : null
 
   async function signIn(email, password) {
+    setNotice('')
     setSignOutError('')
     const { error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
@@ -74,11 +76,18 @@ export function AuthProvider({ children }) {
     }
   }
 
+  async function passwordChanged() {
+    setNotice('Parola a fost schimbată. Autentifică-te folosind parola nouă.')
+    await signOut()
+  }
+
   return (
     <AuthContext.Provider value={{
       ...authState,
       configurationError,
       signOutError,
+      notice,
+      passwordChanged,
       user,
       role,
       signIn,

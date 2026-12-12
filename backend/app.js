@@ -1,9 +1,11 @@
 const express = require('express');
 const { ApiError } = require('./lib/errors');
-const { requireAuth } = require('./middleware/auth');
+const { requireAuth, requireRoles, requirePasswordChanged } = require('./middleware/auth');
 const { createAuthRouter } = require('./routes/auth');
+const { createUsersRouter } = require('./routes/users');
+const { createUserService } = require('./services/users');
 
-function createApp({ verifyToken }) {
+function createApp({ verifyToken, userService = createUserService({}) }) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -15,7 +17,9 @@ function createApp({ verifyToken }) {
   });
   api.use(requireAuth(verifyToken));
   api.use(express.json({ limit: '100kb' }));
-  api.use('/auth', createAuthRouter());
+  api.use('/auth', createAuthRouter(userService));
+  api.use(requirePasswordChanged);
+  api.use('/users', requireRoles('admin'), createUsersRouter(userService));
   app.use('/api', api);
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resursa nu a fost găsită.' } });
