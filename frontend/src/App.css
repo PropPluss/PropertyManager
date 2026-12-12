@@ -88,6 +88,16 @@ input:disabled {
 .primary-button:hover:not(:disabled) {
   background: #18392c;
 }
+.secondary-button {
+  width: 100%;
+  min-height: 48px;
+  margin-bottom: 12px;
+  border: 1px solid #b8c5bb;
+  border-radius: 7px;
+  background: #fff;
+  color: #234a3b;
+  font-weight: 600;
+}
 .error-message {
   color: #9c302a;
   background: #fcf2ef;
@@ -119,6 +129,9 @@ input:disabled {
 }
 .loading-message {
   color: #5d7065;
+}
+.auth-card .loading-message {
+  margin: 0 0 24px;
 }
 
 @media (max-width: 480px) {

@@ -2,9 +2,14 @@
   "name": "property-manager-backend",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node --env-file=.env server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "express": "^5.2.1"
   }
 }
