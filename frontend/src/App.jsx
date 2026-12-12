@@ -1,120 +1,87 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
+import { useRef, useState } from 'react'
+import { useAuth } from './auth/auth-context'
+import { LoginForm } from './auth/LoginForm'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+function AccountView() {
+  const { user, role, signOut } = useAuth()
+  const [signingOut, setSigningOut] = useState(false)
+  const requestInProgress = useRef(false)
+
+  async function handleSignOut() {
+    if (requestInProgress.current) return
+    requestInProgress.current = true
+    setSigningOut(true)
+    try {
+      await signOut()
+    } finally {
+      requestInProgress.current = false
+      setSigningOut(false)
+    }
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
+    <section className="auth-card" aria-labelledby="account-title">
+      <h1 id="account-title">{role ? 'Contul tău' : 'Acces neconfigurat'}</h1>
+      <p className="account-email">{user.email}</p>
+      {role ? (
+        <dl className="account-details">
+          <dt>Rol</dt>
+          <dd>{role === 'admin' ? 'Administrator' : 'Inspector'}</dd>
+        </dl>
+      ) : (
+        <p className="error-message" role="alert">
+          Contul tău nu are un rol valid. Contactează administratorul pentru configurarea accesului.
+        </p>
+      )}
+      <button className="primary-button" onClick={handleSignOut} disabled={signingOut}>
+        {signingOut ? 'Se deconectează…' : 'Ieși din cont'}
+      </button>
+    </section>
+  )
+}
+
+function AuthContent() {
+  const { configurationError, initializing, initializationError, session } = useAuth()
+
+  if (configurationError || initializationError) {
+    return (
+      <section className="auth-card" aria-labelledby="error-title">
+        <h1 id="error-title">Conectare indisponibilă</h1>
+        <p className="error-message" role="alert">{configurationError || initializationError}</p>
+        <button className="primary-button" onClick={() => window.location.reload()}>
+          Reîncearcă
         </button>
       </section>
+    )
+  }
+  if (initializing) {
+    return <p className="loading-message" role="status">Se încarcă sesiunea…</p>
+  }
+  return session ? <AccountView key={session.user.id} /> : <LoginForm />
+}
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+function App() {
+  const { signOutError, session } = useAuth()
+  return (
+    <div className="app-shell">
+      <header className="app-header">
+        <span className="brand">Prop<span>+</span></span>
+        <span className="product-name">Property Manager</span>
+      </header>
+      <main className="auth-main">
+        <div className="auth-content">
+          {signOutError && (
+            <p className="error-message" role="alert">
+              {session
+                ? signOutError
+                : 'Ai fost deconectat pe acest dispozitiv. Închiderea sesiunii pe server nu a putut fi confirmată.'}
+            </p>
+          )}
+          <AuthContent />
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      </main>
+    </div>
   )
 }
 
