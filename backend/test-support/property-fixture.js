@@ -1,0 +1,104 @@
+const { createApp } = require('../app');
+const { createPropertyService } = require('../services/properties');
+const { createDataClientFactory } = require('../lib/data-client');
+const { unauthorized } = require('../lib/errors');
+
+function createPropertyFixture({ deletionEnabled = true, resolveToken = token => token } = {}) {
+  const rows = new Map();
+  const history = { inspections: [], repairs: [], rents: [] };
+  const requests = [];
+  const control = { error: null, beforeMutation: null };
+
+  function project(row) {
+    return {
+      surface_area: null, construction_year: null, purchase_date: null, purchase_price: null, description: null,
+      ...row,
+    };
+  }
+
+  const createDataClient = createDataClientFactory({
+    url: 'https://property-data-fixture.supabase.co',
+    publicKey: 'sb_publishable_fixture',
+    fetchImpl: async (input, options) => {
+      const url = new URL(input);
+      const table = url.pathname.split('/').pop();
+      const headers = new Headers(options.headers);
+      const method = options.method;
+      requests.push({ method, table, token: headers.get('Authorization'), select: url.searchParams.get('select') });
+      if (control.error) {
+        const error = control.error;
+        control.error = null;
+        return Response.json(error, { status: error.status || 400 });
+      }
+      const id = url.searchParams.get('id')?.slice(3);
+      if (['PATCH', 'DELETE'].includes(method) && control.beforeMutation) {
+        const hook = control.beforeMutation;
+        control.beforeMutation = null;
+        hook({ id, method });
+      }
+      let selected = table === 'properties' ? [...rows.values()] : history[table];
+      for (const [field, filter] of url.searchParams) {
+        if (filter.startsWith('eq.')) selected = selected.filter(row => String(row[field]) === filter.slice(3));
+      }
+      if (method === 'HEAD') {
+        return new Response(null, { status: 200, headers: { 'content-range': `*/${selected.length}` } });
+      }
+      if (method === 'POST') {
+        const payload = JSON.parse(options.body);
+        const row = project(payload);
+        rows.set(row.id, row);
+        selected = [row];
+      } else if (method === 'PATCH') {
+        const payload = JSON.parse(options.body);
+        selected = selected.map(row => ({ ...row, ...payload }));
+        for (const row of selected) rows.set(row.id, row);
+      } else if (method === 'DELETE') {
+        if (selected.some(row => Object.values(history).some(records => records.some(record => record.property_id === row.id)))) {
+          return Response.json({ code: '23503', message: 'foreign key constraint' }, { status: 409 });
+        }
+        for (const row of selected) rows.delete(row.id);
+      }
+      if (method === 'GET') {
+        const order = url.searchParams.get('order');
+        if (order) {
+          const columns = order.split(',').map(value => value.split('.'));
+          selected.sort((left, right) => {
+            for (const [column, direction] of columns) {
+              const difference = String(left[column]).localeCompare(String(right[column]));
+              if (difference) return direction === 'desc' ? -difference : difference;
+            }
+            return 0;
+          });
+        }
+        const offset = Number(url.searchParams.get('offset') || 0);
+        const limit = Number(url.searchParams.get('limit') || selected.length);
+        selected = selected.slice(offset, offset + limit);
+      }
+      if (url.searchParams.get('select') === 'id') selected = selected.map(row => ({ id: row.id }));
+      else selected = selected.map(project);
+      if (headers.get('Accept')?.includes('vnd.pgrst.object+json')) {
+        if (selected.length !== 1) return Response.json({ code: 'PGRST116', details: `The result contains ${selected.length} rows`, message: 'Expected one row' }, { status: 406 });
+        return Response.json(selected[0]);
+      }
+      return Response.json(selected);
+    },
+  });
+  const propertyService = createPropertyService({ createDataClient, deletionEnabled });
+  const app = createApp({
+    propertyService,
+    verifyToken: async token => {
+      const role = resolveToken(token);
+      if (!['admin', 'inspector', 'temporary'].includes(role)) throw unauthorized();
+      return {
+        userId: '11111111-1111-4111-8111-111111111111',
+        email: `${role}@example.test`,
+        role: role === 'admin' ? 'admin' : 'inspector',
+        mustChangePassword: role === 'temporary',
+        accessToken: `${role}-token`,
+      };
+    },
+  });
+  return { app, propertyService, rows, history, requests, control };
+}
+
+module.exports = { createPropertyFixture };

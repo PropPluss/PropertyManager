@@ -110,24 +110,6 @@ input:disabled {
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.account-email {
-  margin: -12px 0 28px;
-  color: #5d7065;
-  overflow-wrap: anywhere;
-}
-.account-details {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0 0 32px;
-}
-.account-details dt {
-  color: #5d7065;
-}
-.account-details dd {
-  margin: 0;
-  font-weight: 600;
-}
 .loading-message {
   color: #5d7065;
 }
@@ -138,6 +120,9 @@ input:disabled {
 .signed-in-content {
   max-width: 1180px;
 }
+.auth-main:has(.workspace) {
+  align-items: start;
+}
 .workspace {
   display: grid;
   grid-template-columns: 190px minmax(0, 1fr);
@@ -147,23 +132,58 @@ input:disabled {
 }
 .workspace-sidebar {
   display: grid;
-  gap: 32px;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dce3d8;
+  border-radius: 14px;
+  background: #fff;
+}
+.workspace-nav-label {
+  margin: 8px 10px 0;
+  color: #73816f;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.workspace-sidebar > .secondary-button {
+  margin: 6px 0 0;
+  min-height: 42px;
+  border-color: #e0e6db;
+  font-size: 13px;
 }
 .workspace-sidebar nav {
   display: grid;
   gap: 6px;
 }
 .nav-button {
-  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 12px 10px;
   background: transparent;
   border: 0;
   border-radius: 7px;
   text-align: left;
   color: #203d35;
+  font-size: 13px;
+}
+.nav-button svg {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  color: #73816f;
+}
+.nav-button:hover:not(.active) {
+  background: #f4f6f0;
 }
 .nav-button.active {
-  background: #e0e8da;
+  background: #eaf0e3;
   font-weight: 600;
+}
+.nav-button.active svg {
+  color: #4b6c3e;
 }
 .workspace-main {
   min-width: 0;
@@ -248,10 +268,6 @@ h2 {
   line-height: 1.6;
   margin: 0 0 24px;
 }
-.account-name {
-  font-weight: 600;
-  margin: 0 0 20px;
-}
 .table-scroll {
   overflow-x: auto;
 }
@@ -306,11 +322,26 @@ th {
     gap: 12px;
   }
   .workspace-sidebar nav {
-    display: flex;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .workspace-sidebar .nav-button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    padding: 12px 4px;
+    text-align: center;
+    font-size: 12px;
+  }
+  .workspace-nav-label {
+    display: none;
   }
   .workspace-sidebar > .secondary-button {
     width: auto;
-    justify-self: start;
+    padding: 8px 14px;
+    justify-self: end;
   }
   .users-page {
     padding: 20px 16px;

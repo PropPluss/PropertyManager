@@ -1,10 +1,11 @@
 import { supabase } from './supabase'
 
 export class ApiError extends Error {
-  constructor(status, code, message) {
+  constructor(status, code, message, fields) {
     super(message)
     this.status = status
     this.code = code
+    this.fields = fields
   }
 }
 
@@ -88,6 +89,7 @@ export async function apiRequest(path, { method = 'GET', body, headers, signal }
       response.status,
       data?.error?.code || 'API_ERROR',
       data?.error?.message || 'Cererea nu a putut fi procesată. Încearcă din nou.',
+      data?.error?.fields,
     )
   }
   return data

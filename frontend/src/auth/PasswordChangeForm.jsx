@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { apiRequest } from '../lib/api'
 import { getAuthErrorMessage } from './auth-errors'
 
-export function PasswordChangeForm({ onSuccess, onCancel }) {
+export function PasswordChangeForm({ onSuccess, onCancel, autoFocus = false }) {
   const [password, setPassword] = useState('')
   const [currentPassword, setCurrentPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
@@ -47,6 +47,7 @@ export function PasswordChangeForm({ onSuccess, onCancel }) {
           id="current-password"
           type="password"
           autoComplete="current-password"
+          autoFocus={autoFocus}
           required
           value={currentPassword}
           onChange={event => setCurrentPassword(event.target.value)}

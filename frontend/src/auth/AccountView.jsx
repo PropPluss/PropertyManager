@@ -3,6 +3,9 @@ import { useAuth } from './auth-context'
 import { apiRequest } from '../lib/api'
 import { PasswordChangeForm } from './PasswordChangeForm'
 import { UsersPage } from '../users/UsersPage'
+import { PropertiesPage } from '../properties/PropertiesPage'
+import { AccountPage } from './AccountPage'
+import { AccountIcon } from './AccountIcon'
 
 export function AccountView() {
   const { user, role, signOut, passwordChanged } = useAuth()
@@ -10,7 +13,6 @@ export function AccountView() {
   const [verification, setVerification] = useState(null)
   const [signingOut, setSigningOut] = useState(false)
   const [page, setPage] = useState('account')
-  const [changingPassword, setChangingPassword] = useState(false)
   const requestInProgress = useRef(false)
   const identityKey = `${user.id}:${role}:${attempt}`
 
@@ -76,32 +78,21 @@ export function AccountView() {
   return (
     <div className="workspace">
       <aside className="workspace-sidebar">
+        <p className="workspace-nav-label">Spațiu de lucru</p>
         <nav aria-label="Navigare principală">
-          <button className={page === 'account' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('account')}>Contul meu</button>
+          <button className={page === 'account' ? 'nav-button active' : 'nav-button'} aria-current={page === 'account' ? 'page' : undefined} onClick={() => setPage('account')}><AccountIcon name="profile" />Contul meu</button>
+          <button className={page === 'properties' ? 'nav-button active' : 'nav-button'} aria-current={page === 'properties' ? 'page' : undefined} onClick={() => setPage('properties')}><AccountIcon name="properties" />Proprietăți</button>
           {current.user.role === 'admin' && (
-            <button className={page === 'users' ? 'nav-button active' : 'nav-button'} onClick={() => setPage('users')}>Inspectori</button>
+            <button className={page === 'users' ? 'nav-button active' : 'nav-button'} aria-current={page === 'users' ? 'page' : undefined} onClick={() => setPage('users')}><AccountIcon name="users" />Inspectori</button>
           )}
         </nav>
         {logoutButton}
       </aside>
       <div className="workspace-main">
-        {page === 'users' && current.user.role === 'admin' ? <UsersPage /> : (
-          <section className="auth-card" aria-labelledby="account-title">
-            <h1 id="account-title">{changingPassword ? 'Schimbă parola' : 'Contul tău'}</h1>
-            {changingPassword ? (
-              <PasswordChangeForm onSuccess={passwordChanged} onCancel={() => setChangingPassword(false)} />
-            ) : (
-              <>
-                {current.user.displayName && <p className="account-name">{current.user.displayName}</p>}
-                <p className="account-email">{current.user.email}</p>
-                <dl className="account-details">
-                  <dt>Rol</dt>
-                  <dd>{current.user.role === 'admin' ? 'Administrator' : 'Inspector'}</dd>
-                </dl>
-                <button className="primary-button" onClick={() => setChangingPassword(true)}>Schimbă parola</button>
-              </>
-            )}
-          </section>
+        {page === 'properties' && <PropertiesPage role={current.user.role} />}
+        {page === 'users' && current.user.role === 'admin' && <UsersPage />}
+        {page !== 'properties' && !(page === 'users' && current.user.role === 'admin') && (
+          <AccountPage user={current.user} onPasswordChanged={passwordChanged} />
         )}
       </div>
     </div>

@@ -2,6 +2,8 @@ const { createApp } = require('./app');
 const { createTokenVerifier } = require('./lib/supabase');
 const { createAdminClient } = require('./lib/admin-client');
 const { createUserService } = require('./services/users');
+const { createDataClientFactory } = require('./lib/data-client');
+const { createPropertyService } = require('./services/properties');
 
 const port = Number(process.env.PORT || 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -21,7 +23,14 @@ const userService = createUserService({
   url: process.env.SUPABASE_URL,
   publicKey: process.env.SUPABASE_PUBLISHABLE_KEY,
 });
-const app = createApp({ verifyToken, userService });
+const propertyService = createPropertyService({
+  createDataClient: createDataClientFactory({
+    url: process.env.SUPABASE_URL,
+    publicKey: process.env.SUPABASE_PUBLISHABLE_KEY,
+  }),
+  deletionEnabled: process.env.PROPERTY_DELETE_ENABLED === 'true',
+});
+const app = createApp({ verifyToken, userService, propertyService });
 
 app.listen(port).on('listening', () => {
   console.log(`Server listening on port ${port}`);
