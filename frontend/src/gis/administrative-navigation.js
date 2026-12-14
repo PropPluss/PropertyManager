@@ -16,6 +16,8 @@ export function bindAdministrativeNavigation(view, {
   let zoomAnchor = null
   let settledPosition = null
   let hoverRequest = 0
+  let hoverInProgress = false
+  let pendingHover = null
   let hoveredId = null
   let highlight
   let cursor
@@ -88,7 +90,7 @@ export function bindAdministrativeNavigation(view, {
   }
 
   function handleViewChange([detailed, stationary, focused], previous) {
-    if (focused && !previous?.[2]) clearHover()
+    if (!stationary || (focused && !previous?.[2])) clearHover()
     if (detailed !== previous?.[0]) {
       clearHover()
       if (!detailed) {
@@ -113,6 +115,11 @@ export function bindAdministrativeNavigation(view, {
 
   function clearHover() {
     hoverRequest += 1
+    pendingHover = null
+    clearHoverDisplay()
+  }
+
+  function clearHoverDisplay() {
     hoveredId = null
     highlight?.remove()
     cursor?.remove()
@@ -135,15 +142,43 @@ export function bindAdministrativeNavigation(view, {
 
   async function hoverBoundary(event) {
     const layerView = activeLayerView()
-    if (!layerView || selecting || view.interacting || event.native?.pointerType === 'touch') return
+    if (!canHover(event, layerView)) {
+      clearHover()
+      return
+    }
 
-    const request = ++hoverRequest
-    const feature = await boundaryAt(event, layerView).catch(() => null)
-    if (request !== hoverRequest || layerView !== activeLayerView()) return
+    // Keep only the newest waiting position while the current lookup finishes.
+    pendingHover = { event, layerView }
+    if (hoverInProgress) return
 
+    hoverInProgress = true
+    try {
+      while (active && pendingHover) {
+        const { event, layerView } = pendingHover
+        pendingHover = null
+        if (!canHover(event, layerView)) continue
+
+        const request = hoverRequest
+        const feature = await boundaryAt(event, layerView).catch(() => null)
+        if (request !== hoverRequest || !canHover(event, layerView)) continue
+
+        showHover(feature, event, layerView)
+      }
+    } finally {
+      hoverInProgress = false
+    }
+  }
+
+  function canHover(event, layerView) {
+    return active && layerView && layerView === activeLayerView()
+      && !selecting && view.stationary && !view.interacting
+      && event.native?.pointerType !== 'touch'
+  }
+
+  function showHover(feature, event, layerView) {
     const id = feature?.getObjectId()
     if (id == null) {
-      clearHover()
+      clearHoverDisplay()
       return
     }
     const showHighlight = layerView !== municipalityView || !isMunicipalityFocused()
