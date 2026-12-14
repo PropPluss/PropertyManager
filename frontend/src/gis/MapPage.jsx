@@ -8,6 +8,7 @@ import MapView from '@arcgis/core/views/MapView.js'
 import '@arcgis/core/assets/esri/themes/light/main.css'
 import { bindAdministrativeNavigation } from './administrative-navigation.js'
 import { countyGeoJson, uatGeoJson } from './boundary-assets.js'
+import { bindPropertyMarkers } from './property-markers.js'
 import './map.css'
 
 const apiKey = import.meta.env.VITE_ARCGIS_API_KEY?.trim()
@@ -41,7 +42,7 @@ function createBoundaryLayer({ id, title, url, color, width }) {
     title,
     url: new URL(url, window.location.href).href,
     visible: id === counties.id,
-    outFields: ['name', 'countyCode'],
+    outFields: id === municipalities.id ? ['name', 'countyCode', 'natCode'] : ['name', 'countyCode'],
     renderer: {
       type: 'simple',
       symbol: {
@@ -76,6 +77,7 @@ export default function MapPage() {
   const containerRef = useRef(null)
   const [attempt, setAttempt] = useState(0)
   const [mapStatus, setMapStatus] = useState('loading')
+  const [propertyError, setPropertyError] = useState(false)
   const [showMunicipalities, setShowMunicipalities] = useState(false)
   const [hoveredBoundary, setHoveredBoundary] = useState(null)
 
@@ -85,6 +87,7 @@ export default function MapPage() {
     let active = true
     let view
     let removeNavigation
+    let propertyMarkers
     let sources = []
 
     async function initializeMap() {
@@ -146,9 +149,15 @@ export default function MapPage() {
       ])
       if (!active) return
 
+      propertyMarkers = bindPropertyMarkers(view.map, {
+        countyLayer,
+        municipalityLayer,
+        onError: () => setPropertyError(true),
+      })
       removeNavigation = bindAdministrativeNavigation(view, {
         countyView,
         municipalityView,
+        propertyMarkers,
         detailScale,
         onDetailChange: setShowMunicipalities,
         onHover: setHoveredBoundary,
@@ -166,6 +175,7 @@ export default function MapPage() {
       active = false
       window.cancelAnimationFrame(frame)
       removeNavigation?.()
+      propertyMarkers?.destroy()
       if (view) {
         view.destroy()
       } else {
@@ -176,6 +186,14 @@ export default function MapPage() {
       }
     }
   }, [attempt])
+
+  function retryMap() {
+    setMapStatus('loading')
+    setPropertyError(false)
+    setShowMunicipalities(false)
+    setHoveredBoundary(null)
+    setAttempt(value => value + 1)
+  }
 
   return (
     <section className="gis-page" aria-labelledby="gis-title">
@@ -198,12 +216,13 @@ export default function MapPage() {
             {mapStatus !== 'loading' && mapStatus !== 'ready' && (
               <div className="error-message gis-message" role="alert">
                 <span>{mapStatus}</span>
-                <button className="text-button" type="button" onClick={() => {
-                  setMapStatus('loading')
-                  setShowMunicipalities(false)
-                  setHoveredBoundary(null)
-                  setAttempt(value => value + 1)
-                }}>Reîncearcă</button>
+                <button className="text-button" type="button" onClick={retryMap}>Reîncearcă</button>
+              </div>
+            )}
+            {propertyError && (
+              <div className="error-message gis-message" role="alert">
+                <span>Proprietățile nu au putut fi afișate pe hartă.</span>
+                <button className="text-button" type="button" onClick={retryMap}>Reîncearcă proprietățile</button>
               </div>
             )}
           </>

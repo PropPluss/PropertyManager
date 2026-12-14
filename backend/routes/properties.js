@@ -6,6 +6,7 @@ function createPropertiesRouter(propertyService = createPropertyService({})) {
   const router = express.Router();
   router.use(requireRoles('admin', 'inspector'));
   router.get('/', async (req, res) => res.json(await propertyService.list(req.auth, req.query.page || 1)));
+  router.get('/map', async (req, res) => res.json(await propertyService.listMapLocations(req.auth)));
   router.get('/:id', async (req, res) => {
     const result = await propertyService.get(req.auth, req.params.id);
     res.set('ETag', `"${result.property.updated_at}"`).json(result);

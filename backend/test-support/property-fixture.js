@@ -39,6 +39,7 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
       let selected = table === 'properties' ? [...rows.values()] : history[table];
       for (const [field, filter] of url.searchParams) {
         if (filter.startsWith('eq.')) selected = selected.filter(row => String(row[field]) === filter.slice(3));
+        if (filter.startsWith('gt.')) selected = selected.filter(row => String(row[field]) > filter.slice(3));
       }
       if (method === 'HEAD') {
         return new Response(null, { status: 200, headers: { 'content-range': `*/${selected.length}` } });
@@ -74,8 +75,9 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
         const limit = Number(url.searchParams.get('limit') || selected.length);
         selected = selected.slice(offset, offset + limit);
       }
-      if (url.searchParams.get('select') === 'id') selected = selected.map(row => ({ id: row.id }));
-      else selected = selected.map(project);
+      const columns = url.searchParams.get('select')?.split(',').map(column => column.split('::')[0]);
+      selected = selected.map(project);
+      if (columns) selected = selected.map(row => Object.fromEntries(columns.map(column => [column, row[column]])));
       if (headers.get('Accept')?.includes('vnd.pgrst.object+json')) {
         if (selected.length !== 1) return Response.json({ code: 'PGRST116', details: `The result contains ${selected.length} rows`, message: 'Expected one row' }, { status: 406 });
         return Response.json(selected[0]);

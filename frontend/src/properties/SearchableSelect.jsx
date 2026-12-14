@@ -11,7 +11,7 @@ export function SearchableSelect({ id, options, value, onChange, disabled, ...at
   const activeOption = useRef(null)
   const listId = `${id}-options`
   const open = expanded && !disabled
-  const selectedLabel = options.find(option => option.value === value)?.label ?? ''
+  const selectedLabel = options.find(option => option.value === value)?.label ?? (value ? `${value} (valoare salvată)` : '')
   const search = normalizeSearch(query ?? '').trim()
   const matches = search ? options.filter(option => normalizeSearch(option.label).includes(search)) : options
 
@@ -77,7 +77,6 @@ export function SearchableSelect({ id, options, value, onChange, disabled, ...at
           setQuery(event.target.value)
           setActiveIndex(-1)
           setExpanded(true)
-          if (value) onChange('')
         }}
         onKeyDown={handleKeyDown}
       />

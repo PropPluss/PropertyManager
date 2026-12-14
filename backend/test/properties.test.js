@@ -187,6 +187,31 @@ test('property CRUD and validation use the authenticated data boundary', async t
     assert.equal(response.status, 503);
     assert.ok(!(await response.text()).includes('private database error'));
   });
+
+  await t.test('map locations span database batches and expose only location fields to authorized roles', async () => {
+    state.rows.clear();
+    const expected = [];
+    for (let index = 0; index < 501; index++) {
+      const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+      const location = { county_code: '127', uat_code: '54975', latitude: 46 + index / 1000, longitude: 23.58 };
+      state.rows.set(id, { ...validProperty(location), id });
+      expected.push(location);
+    }
+
+    const firstRequest = state.requests.length;
+    for (const role of ['admin', 'inspector']) {
+      const response = await request('/map', { role });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assert.deepEqual(await response.json(), { locations: expected });
+    }
+    assert.equal((await request('/map', { role: 'temporary' })).status, 403);
+    assert.equal((await request('/map', { role: null })).status, 401);
+    assert.deepEqual(state.requests.slice(firstRequest).map(row => row.token), [
+      'Bearer admin-token', 'Bearer admin-token', 'Bearer admin-token',
+      'Bearer inspector-token', 'Bearer inspector-token', 'Bearer inspector-token',
+    ]);
+  });
 });
 
 test('property deletion remains unavailable until referential protection is verified', async () => {

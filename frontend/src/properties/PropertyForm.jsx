@@ -25,23 +25,29 @@ const GROUPS = [
   ] },
 ]
 
-function prepareValues(values, options) {
+function comparableCode(value) {
+  return String(value ?? '').trim().replace(/^0+(?=\d+$)/, '')
+}
+
+function prepareValues(values, options, property) {
   const result = { ...values }
   const fields = {}
   for (const name of ['name', 'address', 'property_type', 'county_code', 'uat_code']) {
     if (!values[name].trim()) fields[name] = 'Câmp obligatoriu.'
   }
-  if (options) {
-    if (values.property_type && !PROPERTY_TYPES.includes(values.property_type)) {
-      fields.property_type = 'Alege un tip de proprietate din listă.'
-    }
-    if (values.county_code && !options.counties.some(option => option.value === values.county_code)) {
-      fields.county_code = 'Alege un județ din listă.'
-    }
-    const uats = options.uatsByCounty.get(values.county_code) ?? []
-    if (values.uat_code && !uats.some(option => option.value === values.uat_code)) {
-      fields.uat_code = 'Alege un UAT din județul selectat.'
-    }
+  if (values.property_type && values.property_type !== property?.property_type
+    && !PROPERTY_TYPES.includes(values.property_type)) {
+    fields.property_type = 'Alege un tip de proprietate din listă.'
+  }
+  const countyCode = comparableCode(values.county_code)
+  const sameCounty = countyCode === comparableCode(property?.county_code)
+  const uats = options.uatsByCounty.get(countyCode)
+  if (values.county_code && !sameCounty && !uats) {
+    fields.county_code = 'Alege un județ din listă.'
+  }
+  const sameUat = sameCounty && values.uat_code === String(property?.uat_code ?? '')
+  if (values.uat_code && !sameUat && !uats?.some(option => option.value === comparableCode(values.uat_code))) {
+    fields.uat_code = 'Alege un UAT din județul selectat.'
   }
   for (const name of ['surface_area', 'purchase_price']) {
     const decimal = values[name].trim().replace(',', '.')
@@ -121,12 +127,10 @@ export function PropertyForm({ property, onSave, onCancel, onReload }) {
   const [administrative, setAdministrative] = useState(null)
   const [optionsAttempt, setOptionsAttempt] = useState(0)
   const pendingRequest = useRef(false)
-  const creating = !property
   const options = administrative?.options
+  const countyCode = comparableCode(values.county_code)
 
   useEffect(() => {
-    if (!creating) return
-
     let active = true
     loadAdministrativeOptions().then((options) => {
       if (active) setAdministrative({ options })
@@ -134,10 +138,10 @@ export function PropertyForm({ property, onSave, onCancel, onReload }) {
       if (active) setAdministrative({ failed: true })
     })
     return () => { active = false }
-  }, [creating, optionsAttempt])
+  }, [optionsAttempt])
 
   function updateField(name, value) {
-    const resetUat = creating && name === 'county_code' && value !== values.county_code
+    const resetUat = name === 'county_code' && value !== countyCode
     setValues(previous => ({ ...previous, [name]: value, ...(resetUat ? { uat_code: '' } : {}) }))
     setFields(previous => ({ ...previous, [name]: undefined, ...(resetUat ? { uat_code: undefined } : {}) }))
   }
@@ -149,24 +153,29 @@ export function PropertyForm({ property, onSave, onCancel, onReload }) {
       return <DecimalInput {...attributes} onChange={onChange} min={field.min} max={field.max} placeholder={field.placeholder} />
     }
 
-    if (creating && field.name === 'property_type') {
+    if (field.name === 'property_type') {
+      const savedType = attributes.value === property?.property_type && !PROPERTY_TYPES.includes(attributes.value)
       return (
         <select {...attributes} onChange={onChange}>
           <option value="" disabled>Alege tipul</option>
+          {savedType && <option value={attributes.value}>{attributes.value} (valoare salvată)</option>}
           {PROPERTY_TYPES.map(type => <option key={type} value={type}>{type}</option>)}
         </select>
       )
     }
-    if (creating && (field.name === 'county_code' || field.name === 'uat_code')) {
+    if (field.name === 'county_code' || field.name === 'uat_code') {
       const countyField = field.name === 'county_code'
-      const canChooseUat = options?.uatsByCounty.has(values.county_code)
-      const choices = countyField ? options?.counties : options?.uatsByCounty.get(values.county_code)
+      const uats = options?.uatsByCounty.get(countyCode)
+      const choices = countyField ? options?.counties : uats
+      const code = comparableCode(attributes.value)
+      const selectedValue = choices?.some(option => option.value === code) ? code : attributes.value
       return (
         <SearchableSelect
           {...attributes}
+          value={selectedValue}
           options={choices ?? []}
-          disabled={busy || (countyField ? !options : !canChooseUat)}
-          placeholder={!countyField && !canChooseUat ? 'Alege mai întâi județul' : 'Caută după nume sau cod'}
+          disabled={busy || !choices}
+          placeholder={!countyField && !uats ? 'Alege mai întâi județul' : 'Caută după nume sau cod'}
           onChange={value => updateField(field.name, value)}
         />
       )
@@ -180,8 +189,8 @@ export function PropertyForm({ property, onSave, onCancel, onReload }) {
 
   async function submit(event) {
     event.preventDefault()
-    if (pendingRequest.current || (creating && !options)) return
-    const prepared = prepareValues(values, creating ? options : undefined)
+    if (pendingRequest.current || !options) return
+    const prepared = prepareValues(values, options, property)
     setFields(prepared.fields)
     if (Object.keys(prepared.fields).length) return
     pendingRequest.current = true
@@ -220,10 +229,10 @@ export function PropertyForm({ property, onSave, onCancel, onReload }) {
         {GROUPS.map(group => (
           <fieldset className="property-fieldset" disabled={busy} key={group.title}>
             <legend>{group.title}</legend>
-            {creating && group.administrative && !administrative && (
+            {group.administrative && !administrative && (
               <p className="loading-message" role="status">Se încarcă lista de județe și UAT-uri…</p>
             )}
-            {creating && group.administrative && administrative?.failed && (
+            {group.administrative && administrative?.failed && (
               <div className="error-message" role="alert">
                 Lista de județe și UAT-uri nu a putut fi încărcată.
                 <button className="text-button" type="button" onClick={() => {
@@ -261,7 +270,7 @@ export function PropertyForm({ property, onSave, onCancel, onReload }) {
           </div>
         )}
         <div className="form-actions">
-          <button className="primary-button compact-button" disabled={busy || (creating && !options)}>{busy ? 'Se salvează…' : 'Salvează proprietatea'}</button>
+          <button className="primary-button compact-button" disabled={busy || !options}>{busy ? 'Se salvează…' : 'Salvează proprietatea'}</button>
           <button type="button" className="secondary-button compact-button" disabled={busy} onClick={onCancel}>Anulează</button>
         </div>
       </form>

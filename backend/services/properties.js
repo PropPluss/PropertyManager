@@ -125,6 +125,23 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     return { properties: data.slice(0, 20), page: Number(page), hasMore: data.length > 20 };
   }
 
+  async function listMapLocations(auth) {
+    const db = client(auth);
+    const locations = [];
+    let after;
+    for (;;) {
+      const query = db.from('properties').select('id,county_code,uat_code,latitude,longitude').order('id').limit(500);
+      if (after) query.gt('id', after);
+      const { data } = databaseResult(await query.retry(false));
+      if (data.length === 0) return { locations };
+
+      after = data.at(-1).id;
+      for (const { county_code, uat_code, latitude, longitude } of data) {
+        locations.push({ county_code, uat_code, latitude, longitude });
+      }
+    }
+  }
+
   async function get(auth, id) {
     validateId(id);
     return { property: await read(client(auth), id) };
@@ -181,7 +198,7 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     }
   }
 
-  return { list, get, create, update, remove };
+  return { list, listMapLocations, get, create, update, remove };
 }
 
 module.exports = { createPropertyService, PROPERTY_COLUMNS };

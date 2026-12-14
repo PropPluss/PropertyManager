@@ -3,6 +3,7 @@ import { watch } from '@arcgis/core/core/reactiveUtils.js'
 export function bindAdministrativeNavigation(view, {
   countyView,
   municipalityView,
+  propertyMarkers,
   detailScale,
   onDetailChange,
   onHover,
@@ -11,7 +12,7 @@ export function bindAdministrativeNavigation(view, {
   let selecting = false
   let countyCode = null
   let countyRequest = 0
-  let municipalityFocusScale = null
+  let municipalityFocus = null
   let zoomAnchor = null
   let settledPosition = null
   let hoverRequest = 0
@@ -21,7 +22,7 @@ export function bindAdministrativeNavigation(view, {
 
   const municipalityLayer = municipalityView?.layer
   const isDetailed = () => view.scale <= detailScale
-  const isMunicipalityFocused = () => municipalityFocusScale !== null && view.scale <= municipalityFocusScale
+  const isMunicipalityFocused = () => municipalityFocus !== null && view.scale <= municipalityFocus.scale
   const activeLayerView = () => {
     if (!isDetailed()) return countyView
     return municipalityLayer?.visible ? municipalityView : null
@@ -34,6 +35,16 @@ export function bindAdministrativeNavigation(view, {
     if (show) municipalityLayer.definitionExpression = `countyCode = ${countyCode}`
     municipalityLayer.visible = show
     onDetailChange(show)
+  }
+
+  function updatePropertyMarkers() {
+    if (!isDetailed()) {
+      propertyMarkers.setLevel({ kind: 'country' })
+    } else if (isMunicipalityFocused()) {
+      propertyMarkers.setLevel({ kind: 'municipality', countyCode, municipalityCode: municipalityFocus.code })
+    } else {
+      propertyMarkers.setLevel({ kind: 'county', countyCode })
+    }
   }
 
   async function selectCountyAt(point, isCurrent = () => true) {
@@ -54,7 +65,9 @@ export function bindAdministrativeNavigation(view, {
 
     clearHover()
     countyCode = nextCounty
+    municipalityFocus = null
     updateMunicipalities()
+    updatePropertyMarkers()
   }
 
   function updateCountyAfterPan(position) {
@@ -81,7 +94,7 @@ export function bindAdministrativeNavigation(view, {
       if (!detailed) {
         countyRequest += 1
         countyCode = null
-        municipalityFocusScale = null
+        municipalityFocus = null
       }
       updateMunicipalities()
       if (detailed && countyCode === null) {
@@ -90,6 +103,7 @@ export function bindAdministrativeNavigation(view, {
       zoomAnchor = null
     }
     if (stationary) zoomAnchor = null
+    updatePropertyMarkers()
   }
 
   function rememberZoomAnchor(event) {
@@ -108,8 +122,13 @@ export function bindAdministrativeNavigation(view, {
   }
 
   async function boundaryAt(event, layerView) {
-    const { results } = await view.hitTest(event, { include: layerView.layer })
-    const feature = results.find(result => result.type === 'graphic')?.graphic
+    const { results } = await view.hitTest(event, { include: [layerView.layer, propertyMarkers.layer] })
+    const marker = results.find(result => result.type === 'graphic' && result.layer === propertyMarkers.layer)?.graphic
+    const boundary = results.find(result => result.type === 'graphic' && result.layer === layerView.layer)?.graphic
+    const markerBoundary = marker && propertyMarkers.boundaryFor(marker)
+    if (marker && !markerBoundary && event.type === 'click') return null
+
+    const feature = markerBoundary ?? boundary
     if (layerView === municipalityView && feature?.attributes.countyCode !== countyCode) return null
     return feature
   }
@@ -162,8 +181,10 @@ export function bindAdministrativeNavigation(view, {
         countyCode = feature.attributes.countyCode
       }
       await view.goTo(extent.expand(1.16))
-      if (active && layerView === municipalityView) {
-        municipalityFocusScale = view.scale * 1.1
+      if (active && layerView === municipalityView && Number.isInteger(feature.attributes.natCode)) {
+        municipalityFocus = { code: feature.attributes.natCode, scale: view.scale * 1.1 }
+        clearHover()
+        updatePropertyMarkers()
       }
     } catch (error) {
       if (active && error?.name !== 'AbortError') {
