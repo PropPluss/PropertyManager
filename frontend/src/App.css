@@ -1,18 +1,25 @@
 .app-shell {
-  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.app-shell:has(.workspace) {
+  height: 100dvh;
 }
 
 .app-header {
-  min-height: 88px;
-  padding: 20px 6vw;
+  min-height: 64px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 18px;
   border-bottom: 1px solid #dce3d8;
+  background: #fff;
 }
 
 .brand {
-  font-size: 30px;
+  font-size: 27px;
   font-weight: 750;
   letter-spacing: -1.5px;
 }
@@ -21,15 +28,15 @@
 }
 .product-name {
   border-left: 1px solid #bdc9bc;
-  padding-left: 24px;
+  padding-left: 18px;
   font-size: 14px;
 }
 
 .auth-main {
   display: grid;
   place-items: center;
-  min-height: calc(100svh - 88px);
-  padding: 48px 20px 80px;
+  min-width: 0;
+  padding: 40px 20px;
 }
 
 .auth-content {
@@ -117,81 +124,101 @@ input:disabled {
   margin: 0 0 24px;
 }
 
-.signed-in-content {
-  max-width: 1180px;
-}
 .auth-main:has(.workspace) {
-  align-items: start;
+  place-items: stretch;
+  min-height: 0;
+  padding: 0;
+}
+.signed-in-content:has(> .workspace) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-width: none;
+}
+.signed-in-content:has(> .workspace) > .error-message,
+.signed-in-content:has(> .workspace) > .auth-notice {
+  margin: 8px auto;
+  width: min(440px, calc(100% - 24px));
 }
 .workspace {
+  --workspace-padding: clamp(20px, 3vw, 40px);
   display: grid;
-  grid-template-columns: 190px minmax(0, 1fr);
-  gap: 32px;
-  width: 100%;
-  align-items: start;
+  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
 }
 .workspace-sidebar {
-  display: grid;
-  gap: 12px;
-  padding: 12px;
-  border: 1px solid #dce3d8;
-  border-radius: 14px;
-  background: #fff;
-}
-.workspace-nav-label {
-  margin: 8px 10px 0;
-  color: #73816f;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 20px 12px 14px;
+  background: #19372d;
+  overflow: auto;
 }
 .workspace-sidebar > .secondary-button {
-  margin: 6px 0 0;
-  min-height: 42px;
-  border-color: #e0e6db;
+  flex-shrink: 0;
+  margin: auto 0 0;
+  min-height: 44px;
+  padding: 8px;
+  border-color: #567166;
+  background: transparent;
+  color: #edf4ee;
   font-size: 13px;
+}
+.workspace-sidebar > .secondary-button:hover:not(:disabled) {
+  background: #294b3f;
 }
 .workspace-sidebar nav {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 .nav-button {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 12px 10px;
+  padding: 10px 12px;
   background: transparent;
   border: 0;
   border-radius: 7px;
   text-align: left;
-  color: #203d35;
-  font-size: 13px;
+  color: #edf4ee;
+  font-size: 14px;
 }
 .nav-button svg {
   flex-shrink: 0;
   width: 18px;
   height: 18px;
-  color: #73816f;
+  color: #adc5b6;
 }
 .nav-button:hover:not(.active) {
-  background: #f4f6f0;
+  background: #294b3f;
 }
 .nav-button.active {
-  background: #eaf0e3;
+  background: #dcebdd;
+  color: #19372d;
   font-weight: 600;
 }
 .nav-button.active svg {
-  color: #4b6c3e;
+  color: #325f46;
 }
 .workspace-main {
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.workspace-main-map {
+  display: flex;
+  flex-direction: column;
+}
+.workspace-main-map > .loading-message,
+.map-load-error {
+  margin: var(--workspace-padding);
 }
 .users-page {
-  padding: 28px;
-  border: 1px solid #dce3d8;
-  border-radius: 12px;
+  min-height: 100%;
+  padding: var(--workspace-padding);
   background: white;
 }
 .page-heading {
@@ -314,38 +341,6 @@ th {
 }
 
 @media (max-width: 800px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    gap: 20px;
-  }
-  .workspace-sidebar {
-    gap: 12px;
-  }
-  .workspace-sidebar nav {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    gap: 6px;
-  }
-  .workspace-sidebar .nav-button {
-    flex-direction: column;
-    justify-content: center;
-    gap: 7px;
-    padding: 12px 4px;
-    text-align: center;
-    font-size: 12px;
-  }
-  .workspace-nav-label {
-    display: none;
-  }
-  .workspace-sidebar > .secondary-button {
-    width: auto;
-    padding: 8px 14px;
-    justify-self: end;
-  }
-  .users-page {
-    padding: 20px 16px;
-  }
   .page-heading, .form-actions {
     align-items: stretch;
     flex-direction: column;
@@ -386,13 +381,37 @@ th {
   }
 }
 
+@media (max-width: 700px) {
+  .workspace {
+    --workspace-padding: 16px;
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .workspace-sidebar {
+    gap: 12px;
+    padding: 12px 6px;
+  }
+  .nav-button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-height: 54px;
+    padding: 6px 2px;
+    text-align: center;
+    font-size: 10px;
+  }
+  .workspace-sidebar > .secondary-button {
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+}
+
 @media (max-width: 480px) {
   .app-header {
-    gap: 16px;
-    padding: 16px 20px;
+    gap: 12px;
+    padding: 10px 14px;
   }
   .product-name {
-    padding-left: 16px;
+    padding-left: 12px;
   }
   .auth-main {
     padding: 28px 16px;

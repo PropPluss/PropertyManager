@@ -1,3 +1,7 @@
+.account-page {
+  padding: var(--workspace-padding);
+}
+
 .account-page-heading {
   margin-bottom: 28px;
 }
@@ -226,7 +230,7 @@
   background: #f3f6ef;
 }
 
-@media (min-width: 801px) and (max-width: 1100px) {
+@media (max-width: 1100px) {
   .account-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -234,7 +238,6 @@
 
 @media (max-width: 620px) {
   .account-grid {
-    grid-template-columns: minmax(0, 1fr);
     gap: 18px;
   }
 

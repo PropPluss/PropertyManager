@@ -1,7 +1,6 @@
 .properties-panel {
-  padding: 32px;
-  border: 1px solid #dce3d8;
-  border-radius: 12px;
+  min-height: 100%;
+  padding: var(--workspace-padding);
   background: #fff;
 }
 
@@ -148,9 +147,6 @@
 }
 
 @media (max-width: 800px) {
-  .properties-panel {
-    padding: 24px 18px;
-  }
   .property-form-grid, .property-details-grid {
     grid-template-columns: 1fr;
   }

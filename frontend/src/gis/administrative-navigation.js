@@ -1,0 +1,199 @@
+import { watch } from '@arcgis/core/core/reactiveUtils.js'
+
+export function bindAdministrativeNavigation(view, {
+  countyView,
+  municipalityView,
+  detailScale,
+  onDetailChange,
+  onHover,
+}) {
+  let active = true
+  let selecting = false
+  let countyCode = null
+  let countyRequest = 0
+  let municipalityFocusScale = null
+  let zoomAnchor = null
+  let settledPosition = null
+  let hoverRequest = 0
+  let hoveredId = null
+  let highlight
+  let cursor
+
+  const municipalityLayer = municipalityView?.layer
+  const isDetailed = () => view.scale <= detailScale
+  const isMunicipalityFocused = () => municipalityFocusScale !== null && view.scale <= municipalityFocusScale
+  const activeLayerView = () => {
+    if (!isDetailed()) return countyView
+    return municipalityLayer?.visible ? municipalityView : null
+  }
+
+  function updateMunicipalities() {
+    if (!municipalityLayer) return
+
+    const show = isDetailed() && countyCode !== null
+    if (show) municipalityLayer.definitionExpression = `countyCode = ${countyCode}`
+    municipalityLayer.visible = show
+    onDetailChange(show)
+  }
+
+  async function selectCountyAt(point, isCurrent = () => true) {
+    if (!municipalityLayer || !countyView || !point) return
+
+    const request = ++countyRequest
+    const result = await countyView.layer.queryFeatures({
+      geometry: point,
+      spatialRelationship: 'intersects',
+      outFields: ['countyCode'],
+      returnGeometry: false,
+    }).catch(() => null)
+    if (!result || !active || request !== countyRequest || !isDetailed() || !isCurrent()) return
+
+    const code = result.features[0]?.attributes.countyCode
+    const nextCounty = Number.isInteger(code) ? code : null
+    if (nextCounty === countyCode) return
+
+    clearHover()
+    countyCode = nextCounty
+    updateMunicipalities()
+  }
+
+  function updateCountyAfterPan(position) {
+    if (!position) return
+
+    const previous = settledPosition
+    settledPosition = position
+    if (!previous || !isDetailed() || selecting) return
+
+    const [x, y, resolution] = position
+    const [previousX, previousY, previousResolution] = previous
+    const sameZoom = Math.abs(resolution - previousResolution) <= previousResolution * 1e-6
+    if (!sameZoom || (x === previousX && y === previousY)) return
+
+    selectCountyAt(view.center, () => (
+      view.stationary && !selecting && view.center.x === x && view.center.y === y
+    ))
+  }
+
+  function handleViewChange([detailed, stationary, focused], previous) {
+    if (focused && !previous?.[2]) clearHover()
+    if (detailed !== previous?.[0]) {
+      clearHover()
+      if (!detailed) {
+        countyRequest += 1
+        countyCode = null
+        municipalityFocusScale = null
+      }
+      updateMunicipalities()
+      if (detailed && countyCode === null) {
+        selectCountyAt(zoomAnchor ?? view.center)
+      }
+      zoomAnchor = null
+    }
+    if (stationary) zoomAnchor = null
+  }
+
+  function rememberZoomAnchor(event) {
+    clearHover()
+    if (!isDetailed() && !selecting) zoomAnchor = view.toMap(event)
+  }
+
+  function clearHover() {
+    hoverRequest += 1
+    hoveredId = null
+    highlight?.remove()
+    cursor?.remove()
+    highlight = null
+    cursor = null
+    if (active) onHover(null)
+  }
+
+  async function boundaryAt(event, layerView) {
+    const { results } = await view.hitTest(event, { include: layerView.layer })
+    const feature = results.find(result => result.type === 'graphic')?.graphic
+    if (layerView === municipalityView && feature?.attributes.countyCode !== countyCode) return null
+    return feature
+  }
+
+  async function hoverBoundary(event) {
+    const layerView = activeLayerView()
+    if (!layerView || selecting || view.interacting || event.native?.pointerType === 'touch') return
+
+    const request = ++hoverRequest
+    const feature = await boundaryAt(event, layerView).catch(() => null)
+    if (request !== hoverRequest || layerView !== activeLayerView()) return
+
+    const id = feature?.getObjectId()
+    if (id == null) {
+      clearHover()
+      return
+    }
+    const showHighlight = layerView !== municipalityView || !isMunicipalityFocused()
+    if (id !== hoveredId || !showHighlight) {
+      highlight?.remove()
+      highlight = null
+    }
+    if (showHighlight) {
+      highlight ??= layerView.highlight(feature, { name: 'boundary-hover' })
+    }
+    cursor ??= view.acquireCursor('pointer')
+    hoveredId = id
+
+    onHover({
+      name: feature.attributes.name,
+      x: event.x,
+      y: event.y,
+      width: view.width,
+      height: view.height,
+    })
+  }
+
+  async function zoomToBoundary(event) {
+    const layerView = activeLayerView()
+    if (!layerView || selecting) return
+
+    selecting = true
+    clearHover()
+    try {
+      const feature = await boundaryAt(event, layerView)
+      const extent = feature?.geometry?.extent
+      if (!active || !extent || layerView !== activeLayerView()) return
+
+      if (layerView === countyView && Number.isInteger(feature.attributes.countyCode)) {
+        countyCode = feature.attributes.countyCode
+      }
+      await view.goTo(extent.expand(1.16))
+      if (active && layerView === municipalityView) {
+        municipalityFocusScale = view.scale * 1.1
+      }
+    } catch (error) {
+      if (active && error?.name !== 'AbortError') {
+        console.error('Administrative boundary navigation failed.', error)
+      }
+    } finally {
+      selecting = false
+      if (!isDetailed()) countyCode = null
+    }
+  }
+
+  view.highlights.add({ name: 'boundary-hover', color: '#234a3b', haloOpacity: 0, fillOpacity: 0.22 })
+  const handles = [
+    watch(() => [isDetailed(), view.stationary, isMunicipalityFocused()], handleViewChange, { initial: true }),
+    watch(
+      () => view.stationary && [view.center.x, view.center.y, view.resolution],
+      updateCountyAfterPan,
+      { initial: true },
+    ),
+    view.on('mouse-wheel', rememberZoomAnchor),
+    view.on('double-click', rememberZoomAnchor),
+    view.on('pointer-move', hoverBoundary),
+    view.on('pointer-leave', clearHover),
+    view.on('drag', clearHover),
+    view.on('click', zoomToBoundary),
+  ]
+
+  return () => {
+    active = false
+    clearHover()
+    handles.forEach(handle => handle.remove())
+  }
+}

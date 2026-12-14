@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from 'react'
+import esriConfig from '@arcgis/core/config.js'
+import Basemap from '@arcgis/core/Basemap.js'
+import Map from '@arcgis/core/Map.js'
+import Extent from '@arcgis/core/geometry/Extent.js'
+import GeoJSONLayer from '@arcgis/core/layers/GeoJSONLayer.js'
+import MapView from '@arcgis/core/views/MapView.js'
+import '@arcgis/core/assets/esri/themes/light/main.css'
+import { bindAdministrativeNavigation } from './administrative-navigation.js'
+import './map.css'
+
+const apiKey = import.meta.env.VITE_ARCGIS_API_KEY?.trim()
+const romaniaExtent = new Extent({
+  xmin: 19.7,
+  ymin: 43.2,
+  xmax: 30.3,
+  ymax: 48.7,
+  spatialReference: { wkid: 4326 },
+})
+
+const municipalities = {
+  id: 'municipalities',
+  title: 'UAT-uri',
+  file: 'ro_admin_lau_simplified_polygon.geojson',
+  color: '#678e87',
+  width: 0.6,
+}
+const counties = {
+  id: 'counties',
+  title: 'Județe',
+  file: 'ro_admin_county_simplified_polygon.geojson',
+  color: '#234a3b',
+  width: 1.5,
+}
+const boundaryLayers = [municipalities, counties]
+
+function createBoundaryLayer({ id, title, file, color, width }) {
+  const url = new URL(`${import.meta.env.BASE_URL}assets/${file}`, window.location.href)
+  return new GeoJSONLayer({
+    id,
+    title,
+    url: url.href,
+    visible: id === counties.id,
+    outFields: ['name', 'countyCode'],
+    renderer: {
+      type: 'simple',
+      symbol: {
+        type: 'simple-fill',
+        // A transparent fill lets ArcGIS hit-test the polygon interior.
+        color: [0, 0, 0, 0],
+        outline: { color, width },
+      },
+    },
+  })
+}
+
+function BoundaryLabel({ name, x, y, width, height }) {
+  const placeLeft = x > width / 2
+  const placeAbove = y > height - 90
+  return (
+    <div
+      className="gis-boundary-label"
+      role="tooltip"
+      style={{
+        [placeLeft ? 'right' : 'left']: (placeLeft ? width - x : x) + 12,
+        [placeAbove ? 'bottom' : 'top']: (placeAbove ? height - y : y) + 12,
+        maxWidth: Math.min(220, (placeLeft ? x : width - x) - 20),
+      }}
+    >
+      {name}
+    </div>
+  )
+}
+
+export default function MapPage() {
+  const containerRef = useRef(null)
+  const [attempt, setAttempt] = useState(0)
+  const [mapStatus, setMapStatus] = useState('loading')
+  const [showMunicipalities, setShowMunicipalities] = useState(false)
+  const [hoveredBoundary, setHoveredBoundary] = useState(null)
+
+  useEffect(() => {
+    if (!apiKey) return
+
+    let active = true
+    let view
+    let removeNavigation
+    let sources = []
+
+    async function initializeMap() {
+      esriConfig.apiKey = apiKey
+      const basemap = new Basemap({ style: { id: 'arcgis/light-gray' } })
+      const boundaries = boundaryLayers.map(createBoundaryLayer)
+      sources = [basemap, ...boundaries]
+
+      const [baseResult, ...overlayResults] = await Promise.allSettled([
+        basemap.loadAll(),
+        ...boundaries.map(layer => layer.load()),
+      ])
+      if (!active) return
+
+      const unavailable = []
+      const baseLoaded = baseResult.status === 'fulfilled'
+      if (!baseLoaded) {
+        unavailable.push('harta de bază ArcGIS')
+        basemap.destroy()
+      }
+      const availableLayers = boundaries.filter((layer, index) => {
+        if (overlayResults[index].status === 'fulfilled') return true
+        unavailable.push(layer.title)
+        layer.destroy()
+        return false
+      })
+
+      view = new MapView({
+        container: containerRef.current,
+        map: new Map({ basemap: baseLoaded ? basemap : null, layers: availableLayers }),
+        spatialReference: { wkid: 3857 },
+        extent: romaniaExtent,
+        constraints: { snapToZoom: false },
+      })
+      await view.when()
+      if (!active) return
+      // Fit the extent once the view knows the container size.
+      await view.goTo(romaniaExtent, { animate: false })
+      if (!active) return
+
+      const overviewScale = view.scale
+      const finerLods = view.constraints.effectiveLODs?.filter(lod => lod.scale < overviewScale)
+      if (finerLods?.length) {
+        // Include the fitted scale so ArcGIS does not round the limit to a tile level.
+        view.constraints.lods = [
+          { level: 0, scale: overviewScale, resolution: view.resolution },
+          ...finerLods.map(({ scale, resolution }, index) => ({ level: index + 1, scale, resolution })),
+        ]
+      }
+      view.constraints.minScale = overviewScale
+      const detailScale = overviewScale / 1.8
+      const municipalityLayer = view.map.findLayerById(municipalities.id)
+      if (municipalityLayer) municipalityLayer.minScale = detailScale
+
+      const countyLayer = view.map.findLayerById(counties.id)
+      const [countyView, municipalityView] = await Promise.all([
+        countyLayer && view.whenLayerView(countyLayer),
+        municipalityLayer && view.whenLayerView(municipalityLayer),
+      ])
+      if (!active) return
+
+      removeNavigation = bindAdministrativeNavigation(view, {
+        countyView,
+        municipalityView,
+        detailScale,
+        onDetailChange: setShowMunicipalities,
+        onHover: setHoveredBoundary,
+      })
+      setMapStatus(unavailable.length ? `Încărcare nereușită pentru ${unavailable.join(', ')}.` : 'ready')
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      initializeMap().catch(() => {
+        if (active) setMapStatus('Harta GIS nu a putut fi inițializată.')
+      })
+    })
+
+    return () => {
+      active = false
+      window.cancelAnimationFrame(frame)
+      removeNavigation?.()
+      if (view) {
+        view.destroy()
+      } else {
+        for (const source of sources) {
+          source.cancelLoad()
+          source.destroy()
+        }
+      }
+    }
+  }, [attempt])
+
+  return (
+    <section className="gis-page" aria-labelledby="gis-title">
+      <div className="gis-overlay">
+        <header className="gis-heading">
+          <h1 id="gis-title">Hartă</h1>
+          {apiKey && (
+            <ul className="gis-legend" aria-label="Legendă">
+              {(showMunicipalities ? [counties, municipalities] : [counties]).map(({ id, title, color, width }) => (
+                <li key={id}><span style={{ backgroundColor: color, height: `${width}pt` }} />{title}</li>
+              ))}
+            </ul>
+          )}
+        </header>
+        {!apiKey ? (
+          <p className="error-message gis-message" role="alert">Cheia ArcGIS lipsește din configurația aplicației.</p>
+        ) : (
+          <>
+            {mapStatus === 'loading' && <p className="loading-message gis-message" role="status">Se încarcă harta…</p>}
+            {mapStatus !== 'loading' && mapStatus !== 'ready' && (
+              <div className="error-message gis-message" role="alert">
+                <span>{mapStatus}</span>
+                <button className="text-button" type="button" onClick={() => {
+                  setMapStatus('loading')
+                  setShowMunicipalities(false)
+                  setHoveredBoundary(null)
+                  setAttempt(value => value + 1)
+                }}>Reîncearcă</button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      {apiKey && <div className="gis-map" ref={containerRef} aria-label="Harta administrativă a României" />}
+      {hoveredBoundary?.name && <BoundaryLabel {...hoveredBoundary} />}
+    </section>
+  )
+}

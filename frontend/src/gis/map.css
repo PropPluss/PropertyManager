@@ -1,0 +1,87 @@
+.gis-page {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  background: #eaf0e8;
+  overflow: hidden;
+}
+
+.gis-map {
+  position: absolute;
+  inset: 0;
+}
+
+.gis-boundary-label {
+  position: absolute;
+  z-index: 2;
+  padding: 6px 9px;
+  border: 1px solid #dce3d8;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 2px 8px #203d3526;
+  color: #234a3b;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.gis-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 12px 12px auto auto;
+  display: grid;
+  gap: 8px;
+  max-width: min(390px, calc(100% - 64px));
+}
+
+.gis-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  padding: 10px 12px;
+  border: 1px solid #dce3d8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px #203d351a;
+}
+
+.gis-heading h1 {
+  margin: 0;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+.gis-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+
+.gis-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gis-legend span {
+  width: 18px;
+}
+
+.gis-message {
+  margin: 0;
+}
+
+.gis-overlay .loading-message {
+  justify-self: end;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+}
