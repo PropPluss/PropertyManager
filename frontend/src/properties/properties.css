@@ -62,8 +62,7 @@
   grid-column: 1 / -1;
 }
 
-.property-fieldset textarea {
-  resize: vertical;
+.property-fieldset textarea, .property-fieldset select {
   font: inherit;
   width: 100%;
   padding: 12px 14px;
@@ -72,7 +71,25 @@
   color: #203d35;
 }
 
-.property-fieldset input[aria-invalid], .property-fieldset textarea[aria-invalid] {
+.property-fieldset textarea {
+  resize: vertical;
+}
+
+.property-fieldset select {
+  min-height: 48px;
+}
+
+.property-decimal-input {
+  appearance: textfield;
+}
+
+.property-decimal-input::-webkit-inner-spin-button,
+.property-decimal-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.property-fieldset input[aria-invalid], .property-fieldset textarea[aria-invalid], .property-fieldset select[aria-invalid] {
   border-color: #9c302a;
 }
 
@@ -81,9 +98,70 @@
   line-height: 1.5;
 }
 
-.property-fieldset textarea:focus-visible {
+.property-fieldset textarea:focus-visible, .property-fieldset select:focus-visible {
   outline: 3px solid #6d9477;
   outline-offset: 3px;
+}
+
+.property-combobox {
+  position: relative;
+}
+
+.property-combobox input {
+  padding-right: 36px;
+}
+
+.property-combobox::after {
+  position: absolute;
+  top: 18px;
+  right: 15px;
+  width: 7px;
+  height: 7px;
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+  pointer-events: none;
+  content: '';
+}
+
+.property-combobox-popup {
+  position: absolute;
+  z-index: 1;
+  inset: calc(100% + 4px) 0 auto;
+  max-height: min(250px, 40dvh);
+  overflow: auto;
+  border: 1px solid #b8c5bb;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 6px 16px #203d3526;
+}
+
+.property-combobox-popup ul {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+}
+
+.property-combobox-popup li {
+  padding: 9px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.property-combobox-popup li[data-active],
+.property-combobox-popup li:hover {
+  background: #dcebdd;
+}
+
+.property-combobox-popup li[aria-selected="true"] {
+  font-weight: 600;
+}
+
+.property-combobox-popup p {
+  margin: 0;
+  padding: 0 14px 12px;
+  color: #5d7065;
 }
 
 .back-button {

@@ -7,6 +7,7 @@ import GeoJSONLayer from '@arcgis/core/layers/GeoJSONLayer.js'
 import MapView from '@arcgis/core/views/MapView.js'
 import '@arcgis/core/assets/esri/themes/light/main.css'
 import { bindAdministrativeNavigation } from './administrative-navigation.js'
+import { countyGeoJson, uatGeoJson } from './boundary-assets.js'
 import './map.css'
 
 const apiKey = import.meta.env.VITE_ARCGIS_API_KEY?.trim()
@@ -21,25 +22,24 @@ const romaniaExtent = new Extent({
 const municipalities = {
   id: 'municipalities',
   title: 'UAT-uri',
-  file: 'ro_admin_lau_simplified_polygon.geojson',
+  url: uatGeoJson,
   color: '#678e87',
   width: 0.6,
 }
 const counties = {
   id: 'counties',
   title: 'Județe',
-  file: 'ro_admin_county_simplified_polygon.geojson',
+  url: countyGeoJson,
   color: '#234a3b',
   width: 1.5,
 }
 const boundaryLayers = [municipalities, counties]
 
-function createBoundaryLayer({ id, title, file, color, width }) {
-  const url = new URL(`${import.meta.env.BASE_URL}assets/${file}`, window.location.href)
+function createBoundaryLayer({ id, title, url, color, width }) {
   return new GeoJSONLayer({
     id,
     title,
-    url: url.href,
+    url: new URL(url, window.location.href).href,
     visible: id === counties.id,
     outFields: ['name', 'countyCode'],
     renderer: {
