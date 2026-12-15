@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '../lib/api'
+import { InspectionHistory } from '../inspections/InspectionHistory'
 import { formatDate, formatDecimal } from './property-format'
 
-export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted }) {
+export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted, onOpenInspection, historyPage, onHistoryPageChange }) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
   const [confirming, setConfirming] = useState(false)
@@ -68,6 +69,9 @@ export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted }
               <p className="property-address">{current.property.address}</p>
             </div>
             {role === 'admin' && <button className="primary-button compact-button" onClick={() => onEdit(current.property)} disabled={busy}>Editează</button>}
+            {role === 'inspector' && (
+              <button className="primary-button compact-button" onClick={() => onOpenInspection(current.property)}>Adaugă inspecție</button>
+            )}
           </div>
           {message && <p className="success-message" role="status">{message}</p>}
           <div className="property-details-grid">
@@ -102,6 +106,8 @@ export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted }
               <p>{current.property.description}</p>
             </section>
           )}
+          <InspectionHistory propertyId={id} page={historyPage} onPageChange={onHistoryPageChange}
+            onEdit={inspection => onOpenInspection(current.property, inspection)} />
           {role === 'admin' && (
             <div className="property-delete-section">
               {confirming ? (

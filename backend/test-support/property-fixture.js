@@ -1,11 +1,13 @@
 const { createApp } = require('../app');
 const { createPropertyService } = require('../services/properties');
+const { createInspectionService } = require('../services/inspections');
 const { createDataClientFactory } = require('../lib/data-client');
 const { unauthorized } = require('../lib/errors');
 
 function createPropertyFixture({ deletionEnabled = true, resolveToken = token => token } = {}) {
   const rows = new Map();
   const history = { inspections: [], repairs: [], rents: [] };
+  const inspectorNames = new Map();
   const requests = [];
   const control = { error: null, beforeMutation: null };
 
@@ -30,6 +32,18 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
         control.error = null;
         return Response.json(error, { status: error.status || 400 });
       }
+      if (table === 'property_inspection_history') {
+        const { p_property_id: propertyId, p_offset: offset } = JSON.parse(options.body);
+        if (!rows.has(propertyId)) return Response.json(null);
+        const inspections = history.inspections.filter(inspection => inspection.property_id === propertyId)
+          .sort((left, right) => String(right.inspection_date).localeCompare(String(left.inspection_date))
+            || String(right.created_at).localeCompare(String(left.created_at)) || right.id.localeCompare(left.id))
+          .slice(offset, offset + 21)
+          .map(({ property_id: _propertyId, ...inspection }) => ({
+            ...inspection, inspector_name: inspectorNames.get(inspection.inspector_id) ?? null,
+          }));
+        return Response.json(inspections);
+      }
       const id = url.searchParams.get('id')?.slice(3);
       if (['PATCH', 'DELETE'].includes(method) && control.beforeMutation) {
         const hook = control.beforeMutation;
@@ -40,19 +54,32 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
       for (const [field, filter] of url.searchParams) {
         if (filter.startsWith('eq.')) selected = selected.filter(row => String(row[field]) === filter.slice(3));
         if (filter.startsWith('gt.')) selected = selected.filter(row => String(row[field]) > filter.slice(3));
+        if (filter === 'is.null') selected = selected.filter(row => row[field] === null);
       }
       if (method === 'HEAD') {
         return new Response(null, { status: 200, headers: { 'content-range': `*/${selected.length}` } });
       }
       if (method === 'POST') {
         const payload = JSON.parse(options.body);
-        const row = project(payload);
-        rows.set(row.id, row);
-        selected = [row];
+        if (table === 'inspections') {
+          if (!rows.has(payload.property_id)) {
+            return Response.json({ code: '23503', message: 'foreign key constraint' }, { status: 409 });
+          }
+          if (history.inspections.some(inspection => inspection.id === payload.id)) {
+            return Response.json({ code: '23505', message: 'unique constraint' }, { status: 409 });
+          }
+          history.inspections.push(payload);
+        } else {
+          rows.set(payload.id, project(payload));
+        }
+        selected = [payload];
       } else if (method === 'PATCH') {
         const payload = JSON.parse(options.body);
         selected = selected.map(row => ({ ...row, ...payload }));
-        for (const row of selected) rows.set(row.id, row);
+        for (const row of selected) {
+          if (table === 'inspections') history.inspections[history.inspections.findIndex(inspection => inspection.id === row.id)] = row;
+          else rows.set(row.id, row);
+        }
       } else if (method === 'DELETE') {
         if (selected.some(row => Object.values(history).some(records => records.some(record => record.property_id === row.id)))) {
           return Response.json({ code: '23503', message: 'foreign key constraint' }, { status: 409 });
@@ -88,6 +115,7 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
   const propertyService = createPropertyService({ createDataClient, deletionEnabled });
   const app = createApp({
     propertyService,
+    inspectionService: createInspectionService({ createDataClient }),
     verifyToken: async token => {
       const role = resolveToken(token);
       if (!['admin', 'inspector', 'temporary'].includes(role)) throw unauthorized();
@@ -100,7 +128,7 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
       };
     },
   });
-  return { app, propertyService, rows, history, requests, control };
+  return { app, propertyService, rows, history, inspectorNames, requests, control };
 }
 
 module.exports = { createPropertyFixture };

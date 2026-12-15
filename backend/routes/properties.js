@@ -1,8 +1,9 @@
 const express = require('express');
 const { requireRoles } = require('../middleware/auth');
 const { createPropertyService } = require('../services/properties');
+const { createInspectionService } = require('../services/inspections');
 
-function createPropertiesRouter(propertyService = createPropertyService({})) {
+function createPropertiesRouter(propertyService = createPropertyService({}), inspectionService = createInspectionService({})) {
   const router = express.Router();
   router.use(requireRoles('admin', 'inspector'));
   router.get('/', async (req, res) => res.json(await propertyService.list(req.auth, req.query.page || 1)));
@@ -11,8 +12,19 @@ function createPropertiesRouter(propertyService = createPropertyService({})) {
     const result = await propertyService.get(req.auth, req.params.id);
     res.set('ETag', `"${result.property.updated_at}"`).json(result);
   });
+  router.get('/:id/inspections', async (req, res) => {
+    res.json(await inspectionService.list(req.auth, req.params.id, req.query.page ?? 1));
+  });
   router.post('/', requireRoles('admin'), async (req, res) => {
     res.status(201).json(await propertyService.create(req.auth, req.body));
+  });
+  router.post('/:id/inspections', requireRoles('inspector'), async (req, res) => {
+    const result = await inspectionService.create(req.auth, req.params.id, req.body, req.get('Idempotency-Key'));
+    res.status(201).json(result);
+  });
+  router.patch('/:id/inspections/:inspectionId', requireRoles('inspector'), async (req, res) => {
+    const { id, inspectionId } = req.params;
+    res.json(await inspectionService.update(req.auth, id, inspectionId, req.body, req.get('If-Match')));
   });
   router.patch('/:id', requireRoles('admin'), async (req, res) => {
     res.json(await propertyService.update(req.auth, req.params.id, req.body, req.get('If-Match')));

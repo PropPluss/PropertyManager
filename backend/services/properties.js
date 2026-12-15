@@ -1,11 +1,11 @@
 const { randomUUID } = require('node:crypto');
 const { ApiError, unauthorized } = require('../lib/errors');
+const { isUuid, isCalendarDate, readTimestampVersion, nextTimestamp } = require('../lib/validation');
 
 // Text casts preserve PostgreSQL numeric precision through JSON and form editing.
 const PROPERTY_COLUMNS = 'id,name,address,county_code,uat_code,latitude,longitude,property_type,surface_area::text,construction_year,purchase_date,purchase_price::text,description,created_at,updated_at';
 const REQUIRED_TEXT = ['name', 'address', 'county_code', 'uat_code', 'property_type'];
 const EDITABLE_FIELDS = [...REQUIRED_TEXT, 'latitude', 'longitude', 'surface_area', 'construction_year', 'purchase_date', 'purchase_price', 'description'];
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DECIMAL_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -77,9 +77,7 @@ function validateProperty(body, partial = false) {
         fields[field] = 'Introdu un an întreg pozitiv.';
       } else values[field] = year;
     } else if (field === 'purchase_date') {
-      const date = typeof value === 'string' ? new Date(`${value}T00:00:00Z`) : new Date(NaN);
-      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')
-        || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+      if (!isCalendarDate(value)) {
         fields[field] = 'Introdu o dată calendaristică validă.';
       } else values[field] = value;
     } else if (field === 'description') {
@@ -94,15 +92,15 @@ function validateProperty(body, partial = false) {
 }
 
 function validateId(id) {
-  if (!UUID_PATTERN.test(id)) throw new ApiError(400, 'INVALID_PROPERTY_ID', 'Identificatorul proprietății nu este valid.');
+  if (!isUuid(id)) throw new ApiError(400, 'INVALID_PROPERTY_ID', 'Identificatorul proprietății nu este valid.');
 }
 
 function parseVersion(header) {
-  const match = /^"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})?)"$/.exec(header || '');
-  if (!match || !Number.isFinite(Date.parse(match[1]))) {
+  const version = readTimestampVersion(header);
+  if (!version) {
     throw new ApiError(400, 'PROPERTY_VERSION_REQUIRED', 'Reîncarcă proprietatea înainte de a o modifica.');
   }
-  return match[1];
+  return version;
 }
 
 function createPropertyService({ createDataClient, deletionEnabled = false }) {
@@ -163,8 +161,7 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     const db = client(auth);
     const previous = await read(db, id);
     if (previous.updated_at !== version) throw new ApiError(409, 'PROPERTY_MODIFIED', 'Proprietatea a fost modificată. Reîncarcă datele înainte de a salva.');
-    const utcVersion = /(?:Z|[+-]\d{2}:\d{2})$/.test(version) ? version : `${version}Z`;
-    const nextVersion = new Date(Math.max(Date.now(), Date.parse(utcVersion) + 1)).toISOString();
+    const nextVersion = nextTimestamp(version);
     const { data } = databaseResult(await db.from('properties').update({ ...values, updated_at: nextVersion })
       .eq('id', id).eq('updated_at', version).select(PROPERTY_COLUMNS).maybeSingle().retry(false), true);
     if (!data) {

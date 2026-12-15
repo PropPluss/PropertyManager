@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '../lib/api'
+import { InspectionForm } from '../inspections/InspectionForm'
 import { PropertyForm } from './PropertyForm'
 import { PropertyDetails } from './PropertyDetails'
 import { formatDecimal } from './property-format'
@@ -70,6 +71,7 @@ function PropertiesList({ role, page, onPageChange, onCreate, onView, message })
 export function PropertiesPage({ role }) {
   const [screen, setScreen] = useState({ kind: 'list' })
   const [page, setPage] = useState(1)
+  const [historyPage, setHistoryPage] = useState(1)
   const [message, setMessage] = useState('')
   const active = useRef(false)
 
@@ -80,6 +82,7 @@ export function PropertiesPage({ role }) {
 
   function list() {
     setMessage('')
+    setHistoryPage(1)
     setScreen({ kind: 'list' })
   }
 
@@ -105,10 +108,26 @@ export function PropertiesPage({ role }) {
     return <PropertyForm key={`${screen.property?.id || 'new'}:${screen.property?.updated_at || ''}`}
       property={screen.property} onSave={save} onCancel={list} onReload={reloadEditor} />
   }
+  if (screen.kind === 'inspection' && role === 'inspector') {
+    function returnToDetails(message = '') {
+      if (active.current) {
+        setMessage(message)
+        setScreen({ kind: 'details', id: screen.property.id })
+      }
+    }
+    return <InspectionForm property={screen.property} inspection={screen.inspection} onCancel={() => returnToDetails()}
+      onSaved={() => {
+        if (!active.current) return
+        if (!screen.inspection) setHistoryPage(1)
+        returnToDetails(screen.inspection ? 'Constatările au fost actualizate.' : 'Inspecția a fost înregistrată.')
+      }} />
+  }
   if (screen.kind === 'details') {
     return <PropertyDetails id={screen.id} role={role} message={message} onBack={list}
       onEdit={property => { setMessage(''); setScreen({ kind: 'edit', property }) }}
-      onDeleted={() => { setMessage('Proprietatea a fost ștearsă.'); setScreen({ kind: 'list' }) }} />
+      onOpenInspection={(property, inspection) => { setMessage(''); setScreen({ kind: 'inspection', property, inspection }) }}
+      historyPage={historyPage} onHistoryPageChange={setHistoryPage}
+      onDeleted={() => { setHistoryPage(1); setMessage('Proprietatea a fost ștearsă.'); setScreen({ kind: 'list' }) }} />
   }
   return <PropertiesList role={role} page={page} onPageChange={setPage} message={message}
     onCreate={() => { setMessage(''); setScreen({ kind: 'create' }) }}
