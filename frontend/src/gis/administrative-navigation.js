@@ -15,7 +15,9 @@ export function bindAdministrativeNavigation(view, {
   let municipalityFocus = null
   let zoomAnchor = null
   let settledPosition = null
-  let hoverRequest = 0
+  let hoverRevision = 0
+  let hoverInProgress = false
+  let pendingHover
   let hoveredId = null
   let highlight
   let cursor
@@ -63,7 +65,7 @@ export function bindAdministrativeNavigation(view, {
     const nextCounty = Number.isInteger(code) ? code : null
     if (nextCounty === countyCode) return
 
-    clearHover()
+    cancelHover()
     countyCode = nextCounty
     municipalityFocus = null
     updateMunicipalities()
@@ -88,9 +90,9 @@ export function bindAdministrativeNavigation(view, {
   }
 
   function handleViewChange([detailed, stationary, focused], previous) {
-    if (focused && !previous?.[2]) clearHover()
+    if ((!stationary && previous?.[1]) || (focused && !previous?.[2])) cancelHover()
     if (detailed !== previous?.[0]) {
-      clearHover()
+      cancelHover()
       if (!detailed) {
         countyRequest += 1
         countyCode = null
@@ -107,18 +109,25 @@ export function bindAdministrativeNavigation(view, {
   }
 
   function rememberZoomAnchor(event) {
-    clearHover()
+    cancelHover()
     if (!isDetailed() && !selecting) zoomAnchor = view.toMap(event)
   }
 
   function clearHover() {
-    hoverRequest += 1
+    if (hoveredId === null) return
+
     hoveredId = null
     highlight?.remove()
     cursor?.remove()
     highlight = null
     cursor = null
     if (active) onHover(null)
+  }
+
+  function cancelHover() {
+    hoverRevision += 1
+    pendingHover = undefined
+    clearHover()
   }
 
   async function boundaryAt(event, layerView) {
@@ -133,14 +142,7 @@ export function bindAdministrativeNavigation(view, {
     return feature
   }
 
-  async function hoverBoundary(event) {
-    const layerView = activeLayerView()
-    if (!layerView || selecting || view.interacting || event.native?.pointerType === 'touch') return
-
-    const request = ++hoverRequest
-    const feature = await boundaryAt(event, layerView).catch(() => null)
-    if (request !== hoverRequest || layerView !== activeLayerView()) return
-
+  function showHover(event, layerView, feature) {
     const id = feature?.getObjectId()
     if (id == null) {
       clearHover()
@@ -166,12 +168,43 @@ export function bindAdministrativeNavigation(view, {
     })
   }
 
+  function canHover() {
+    return active && !selecting && view.stationary && !view.interacting
+  }
+
+  function queueHover(event) {
+    if (!canHover() || event.native?.pointerType === 'touch') return
+
+    pendingHover = event
+    if (!hoverInProgress) updateHover()
+  }
+
+  async function updateHover() {
+    const event = pendingHover
+    pendingHover = undefined
+    const layerView = activeLayerView()
+    if (!event || !layerView || !canHover()) return
+
+    const revision = hoverRevision
+    hoverInProgress = true
+    try {
+      const feature = await boundaryAt(event, layerView).catch(() => null)
+      if (revision !== hoverRevision || !canHover() || layerView !== activeLayerView()) return
+
+      showHover(event, layerView, feature)
+    } finally {
+      hoverInProgress = false
+      // Process the latest position after a slow hit test instead of queueing every move.
+      if (pendingHover) updateHover()
+    }
+  }
+
   async function zoomToBoundary(event) {
     const layerView = activeLayerView()
     if (!layerView || selecting) return
 
     selecting = true
-    clearHover()
+    cancelHover()
     try {
       const feature = await boundaryAt(event, layerView)
       const extent = feature?.geometry?.extent
@@ -183,7 +216,7 @@ export function bindAdministrativeNavigation(view, {
       await view.goTo(extent.expand(1.16))
       if (active && layerView === municipalityView && Number.isInteger(feature.attributes.natCode)) {
         municipalityFocus = { code: feature.attributes.natCode, scale: view.scale * 1.1 }
-        clearHover()
+        cancelHover()
         updatePropertyMarkers()
       }
     } catch (error) {
@@ -206,15 +239,15 @@ export function bindAdministrativeNavigation(view, {
     ),
     view.on('mouse-wheel', rememberZoomAnchor),
     view.on('double-click', rememberZoomAnchor),
-    view.on('pointer-move', hoverBoundary),
-    view.on('pointer-leave', clearHover),
-    view.on('drag', clearHover),
+    view.on('pointer-move', queueHover),
+    view.on('pointer-leave', cancelHover),
+    view.on('drag', cancelHover),
     view.on('click', zoomToBoundary),
   ]
 
   return () => {
     active = false
-    clearHover()
+    cancelHover()
     handles.forEach(handle => handle.remove())
   }
 }

@@ -102,8 +102,9 @@ export function bindPropertyMarkers(map, { countyLayer, municipalityLayer, onErr
     if (!boundaryLayer || !groups?.size) return
 
     const codeField = overview ? 'countyCode' : 'natCode'
+    const propertyAreas = `${codeField} IN (${[...groups.keys()].join(', ')})`
     const result = await boundaryLayer.queryFeatures({
-      where: overview ? '1=1' : `countyCode = ${countyCode}`,
+      where: overview ? propertyAreas : `countyCode = ${countyCode} AND ${propertyAreas}`,
       outFields: overview ? ['name', 'countyCode'] : ['name', 'countyCode', 'natCode'],
       returnGeometry: true,
     })
