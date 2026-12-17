@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '../lib/api'
 import { InspectionHistory } from '../inspections/InspectionHistory'
+import { RentSection } from '../rents/RentSection'
 import { formatDate, formatDecimal } from './property-format'
 
 export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted, onOpenInspection, historyPage, onHistoryPageChange }) {
@@ -106,6 +107,7 @@ export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted, 
               <p>{current.property.description}</p>
             </section>
           )}
+          {role === 'admin' && <RentSection key={id} propertyId={id} />}
           <InspectionHistory propertyId={id} page={historyPage} onPageChange={onHistoryPageChange}
             onEdit={inspection => onOpenInspection(current.property, inspection)} />
           {role === 'admin' && (

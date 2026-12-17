@@ -6,7 +6,7 @@ const { createUsersRouter } = require('./routes/users');
 const { createUserService } = require('./services/users');
 const { createPropertiesRouter } = require('./routes/properties');
 
-function createApp({ verifyToken, userService = createUserService({}), propertyService, inspectionService }) {
+function createApp({ verifyToken, userService = createUserService({}), propertyService, inspectionService, rentService }) {
   const app = express();
   app.disable('x-powered-by');
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
@@ -21,7 +21,7 @@ function createApp({ verifyToken, userService = createUserService({}), propertyS
   api.use('/auth', createAuthRouter(userService));
   api.use(requirePasswordChanged);
   api.use('/users', requireRoles('admin'), createUsersRouter(userService));
-  api.use('/properties', createPropertiesRouter(propertyService, inspectionService));
+  api.use('/properties', createPropertiesRouter(propertyService, inspectionService, rentService));
   app.use('/api', api);
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resursa nu a fost găsită.' } });

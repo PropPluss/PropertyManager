@@ -1,0 +1,55 @@
+.portfolio-dashboard { margin: 28px 0; }
+.portfolio-caption, .portfolio-card p, .portfolio-condition > p { color: #607369; font-size: 13px; line-height: 1.6; }
+.portfolio-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.portfolio-card { padding: 22px; background: #f5f8f3; border: 1px solid #e1e9de; border-radius: 14px; min-width: 0; }
+.portfolio-card h2 { font-size: 14px; margin: 0 0 15px; font-weight: 500; }
+.portfolio-value { display: block; font-size: clamp(24px, 2.4vw, 34px); line-height: 1.3; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.portfolio-value small { font-size: 15px; font-weight: 500; }
+.portfolio-card p { margin: 10px 0 0; }
+.portfolio-rent-card { background: #eaf3ec; }
+.portfolio-condition { margin-top: 24px; }
+.portfolio-condition h2, .portfolio-list-heading h2 { font-size: 19px; margin: 0; }
+.portfolio-condition > p { margin: 7px 0 14px; }
+.portfolio-condition-counts { display: flex; flex-wrap: wrap; gap: 10px; }
+.condition-count { display: flex; justify-content: space-between; gap: 22px; padding: 12px 16px; border-radius: 9px; flex: 1 1 145px; font-size: 13px; }
+.condition-count strong { font-size: 18px; }
+.condition-badge { display: inline-block; font-size: 12px; padding: 6px 9px; border-radius: 6px; }
+.condition-good { background: #eaf3e9; color: #295e39; }
+.condition-fair { background: #fff3da; color: #725417; }
+.condition-poor { background: #fbe9e6; color: #913d35; }
+.condition-uninspected, .condition-unknown { background: #eef0f1; color: #52616a; }
+.portfolio-breakdowns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 18px; align-items: start; }
+.portfolio-breakdown { border: 1px solid #e1e9de; border-radius: 9px; font-size: 13px; min-width: 0; }
+.portfolio-breakdown summary { cursor: pointer; padding: 15px; }
+.portfolio-breakdown dl { margin: 0 15px 15px; max-height: 230px; overflow-y: auto; }
+.portfolio-breakdown dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #e8eee6; }
+.portfolio-breakdown dt { overflow-wrap: anywhere; }
+.portfolio-breakdown dd { margin: 0; font-weight: 600; }
+.portfolio-breakdown p { padding: 0 15px; }
+.portfolio-filters { border: 1px solid #e1e9de; border-radius: 12px; padding: 20px; margin: 24px 0; }
+.portfolio-filters fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.portfolio-filters legend { font-weight: 600; font-size: 15px; margin-bottom: 16px; }
+.portfolio-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.portfolio-filter-grid > div { min-width: 0; }
+.portfolio-search { grid-column: span 2; }
+.portfolio-filters label { display: block; font-size: 13px; margin-bottom: 8px; }
+.portfolio-filters input, .portfolio-filters select { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 10px 12px; border: 1px solid #bac8bc; border-radius: 7px; background: white; color: #203d35; font: inherit; font-size: 14px; box-sizing: border-box; }
+.portfolio-filters input:focus-visible, .portfolio-filters select:focus-visible { outline: 3px solid #6d9477; outline-offset: 2px; }
+.portfolio-filter-actions, .portfolio-list-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.portfolio-filter-actions { margin-top: 18px; }
+.portfolio-filter-actions button, .portfolio-list-heading button { margin: 0; }
+.portfolio-list-heading { justify-content: space-between; margin: 28px 0 18px; }
+.portfolio-list-heading h2 span { color: #607369; font-weight: 400; }
+.portfolio-table th:first-child { width: 25%; }
+.portfolio-table td { overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .portfolio-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .portfolio-breakdowns { grid-template-columns: 1fr; }
+}
+@media (max-width: 480px) {
+  .portfolio-filter-grid { grid-template-columns: 1fr; }
+  .portfolio-search { grid-column: auto; }
+  .portfolio-filters { padding: 16px; }
+  .portfolio-filter-actions { align-items: stretch; flex-direction: column; }
+  .portfolio-card { padding: 18px; }
+}
