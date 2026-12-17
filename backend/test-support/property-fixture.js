@@ -32,6 +32,9 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
         control.error = null;
         return Response.json(error, { status: error.status || 400 });
       }
+      if (table === 'property_portfolio') {
+        return Response.json({ code: 'PGRST202', message: 'Dashboard is not installed in the legacy property fixture.' }, { status: 404 });
+      }
       if (table === 'property_inspection_history') {
         const { p_property_id: propertyId, p_offset: offset } = JSON.parse(options.body);
         if (!rows.has(propertyId)) return Response.json(null);

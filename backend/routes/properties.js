@@ -2,11 +2,15 @@ const express = require('express');
 const { requireRoles } = require('../middleware/auth');
 const { createPropertyService } = require('../services/properties');
 const { createInspectionService } = require('../services/inspections');
+const { createRentService } = require('../services/rents');
 
-function createPropertiesRouter(propertyService = createPropertyService({}), inspectionService = createInspectionService({})) {
+function createPropertiesRouter(propertyService = createPropertyService({}), inspectionService = createInspectionService({}), rentService = createRentService({})) {
   const router = express.Router();
   router.use(requireRoles('admin', 'inspector'));
-  router.get('/', async (req, res) => res.json(await propertyService.list(req.auth, req.query.page || 1)));
+  router.get('/', async (req, res) => {
+    const { page = 1, ...filters } = req.query;
+    res.json(await propertyService.list(req.auth, page, filters));
+  });
   router.get('/map', async (req, res) => res.json(await propertyService.listMapLocations(req.auth)));
   router.get('/:id', async (req, res) => {
     const result = await propertyService.get(req.auth, req.params.id);
@@ -14,6 +18,12 @@ function createPropertiesRouter(propertyService = createPropertyService({}), ins
   });
   router.get('/:id/inspections', async (req, res) => {
     res.json(await inspectionService.list(req.auth, req.params.id, req.query.page ?? 1));
+  });
+  router.get('/:id/rents', requireRoles('admin'), async (req, res) => {
+    res.json(await rentService.list(req.auth, req.params.id, req.query.page ?? 1));
+  });
+  router.post('/:id/rents', requireRoles('admin'), async (req, res) => {
+    res.status(201).json(await rentService.create(req.auth, req.params.id, req.body, req.get('Idempotency-Key')));
   });
   router.post('/', requireRoles('admin'), async (req, res) => {
     res.status(201).json(await propertyService.create(req.auth, req.body));

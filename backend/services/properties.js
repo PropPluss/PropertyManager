@@ -103,6 +103,30 @@ function parseVersion(header) {
   return version;
 }
 
+function portfolioFilters(input) {
+  const allowed = { q: 200, county_code: 64, uat_code: 64, property_type: 256, sort: 32 };
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || Object.keys(input).some(field => !Object.hasOwn(allowed, field))) {
+    throw new ApiError(400, 'INVALID_FILTERS', 'Filtrele proprietăților nu sunt valide.');
+  }
+  const filters = {};
+  for (const [field, limit] of Object.entries(allowed)) {
+    const value = input[field] ?? '';
+    if (typeof value !== 'string' || value.length > limit || value.includes('\0')) {
+      throw new ApiError(400, 'INVALID_FILTERS', 'Verifică filtrele proprietăților.', { [field]: 'Valoare de filtrare nevalidă.' });
+    }
+    filters[field] = value.trim();
+    if (['county_code','uat_code'].includes(field) && /^\d+$/.test(filters[field])) {
+      filters[field] = filters[field].replace(/^0+(?=\d)/, '');
+    }
+  }
+  filters.sort ||= 'created_desc';
+  if (!['created_desc','name_asc'].includes(filters.sort) || (filters.uat_code && !filters.county_code)) {
+    throw new ApiError(400, 'INVALID_FILTERS', 'Alege un județ pentru UAT și o ordine de sortare validă.');
+  }
+  return filters;
+}
+
 function createPropertyService({ createDataClient, deletionEnabled = false }) {
   function client(auth) {
     if (!createDataClient) throw new ApiError(503, 'PROPERTY_SERVICE_UNAVAILABLE', 'Accesul la proprietăți nu este configurat.');
@@ -115,12 +139,30 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     return data;
   }
 
-  async function list(auth, page = 1) {
-    if (!/^[1-9]\d{0,5}$/.test(String(page))) throw new ApiError(400, 'INVALID_PAGE', 'Pagina nu este validă.');
+  async function list(auth, page = 1, input = {}) {
+    if (!['string','number'].includes(typeof page) || !/^[1-9]\d{0,5}$/.test(String(page))) throw new ApiError(400, 'INVALID_PAGE', 'Pagina nu este validă.');
+    const filters = portfolioFilters(input);
+    const db = client(auth);
+    const result = await db.rpc('property_portfolio', { p_page: Number(page), p_filters: filters }).retry(false);
+    if (!['PGRST202','42883'].includes(result.error?.code)) {
+      const { data } = databaseResult(result);
+      if (!data || !Array.isArray(data.properties) || !Number.isSafeInteger(data.total) || !data.summary) {
+        throw new ApiError(503, 'PROPERTY_SERVICE_UNAVAILABLE', 'Portofoliul nu poate fi încărcat momentan.');
+      }
+      if (auth.role !== 'admin') {
+        for (const property of data.properties) delete property.currentRent;
+        for (const field of ['currentRentTotals','propertiesWithCurrentRent','propertiesWithoutCurrentRent']) delete data.summary[field];
+      }
+      return data;
+    }
+    // Keep the existing basic list usable until the dashboard SQL is installed.
+    if (filters.q || filters.county_code || filters.uat_code || filters.property_type || filters.sort !== 'created_desc') {
+      throw new ApiError(503, 'DASHBOARD_NOT_CONFIGURED', 'Filtrarea portofoliului nu este încă disponibilă. Contactează administratorul.');
+    }
     const start = (Number(page) - 1) * 20;
-    const { data } = databaseResult(await client(auth).from('properties').select(PROPERTY_COLUMNS)
+    const { data } = databaseResult(await db.from('properties').select(PROPERTY_COLUMNS)
       .order('created_at', { ascending: false }).order('id').range(start, start + 20).retry(false));
-    return { properties: data.slice(0, 20), page: Number(page), hasMore: data.length > 20 };
+    return { properties: data.slice(0, 20), page: Number(page), hasMore: data.length > 20, portfolioAvailable: false };
   }
 
   async function listMapLocations(auth) {

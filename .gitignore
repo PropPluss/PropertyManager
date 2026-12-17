@@ -154,4 +154,8 @@ vite.config.ts.timestamp-*
 # Nx (https://nx.dev/)
 .nx/cache
 .nx/workspace-data
+
+# Portable browser test artifacts (test accounts and traces are fixture-only)
+playwright-report/
+test-results/
 .nx/migrate-runs
