@@ -168,16 +168,25 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
   async function listMapLocations(auth) {
     const db = client(auth);
     const locations = [];
-    let after;
+    let after = null;
+    let repairMarkersAvailable = true;
     for (;;) {
-      const query = db.from('properties').select('id,county_code,uat_code,latitude,longitude').order('id').limit(500);
-      if (after) query.gt('id', after);
-      const { data } = databaseResult(await query.retry(false));
+      let result;
+      if (repairMarkersAvailable) {
+        result = await db.rpc('property_map_locations', { p_after: after }).retry(false);
+        if (after === null && ['PGRST202', '42883'].includes(result.error?.code)) repairMarkersAvailable = false;
+      }
+      if (!repairMarkersAvailable) {
+        const query = db.from('properties').select('id,county_code,uat_code,latitude,longitude').order('id').limit(500);
+        if (after) query.gt('id', after);
+        result = await query.retry(false);
+      }
+      const { data } = databaseResult(result);
       if (data.length === 0) return { locations };
 
       after = data.at(-1).id;
-      for (const { county_code, uat_code, latitude, longitude } of data) {
-        locations.push({ county_code, uat_code, latitude, longitude });
+      for (const { county_code, uat_code, latitude, longitude, needs_repairs } of data) {
+        locations.push({ county_code, uat_code, latitude, longitude, needs_repairs });
       }
     }
   }

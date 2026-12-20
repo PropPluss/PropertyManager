@@ -8,3 +8,5 @@ Aplicatie web care permite gestionarea proprietatilor si administrarea acestora.
 - [T10 — dashboard, indicatori și filtre](docs/T10_DASHBOARD.md)
 - [T23 — teste automate și acceptare](docs/TESTING.md)
 - [Matricea cerințelor și permisiunilor](docs/TEST_MATRIX.md)
+
+Aplică [021_repairs_with_inspections.sql](backend/sql/021_repairs_with_inspections.sql) în Supabase după `020_repair_management.sql`, înainte de a publica aplicația actualizată. La aplicare, fiecare reparație trebuie să aibă o inspecție asociată aceleiași proprietăți. Inspectorul poate semnala opțional o reparație din formularul **Adaugă inspecție**, iar cele două înregistrări se salvează în aceeași tranzacție.

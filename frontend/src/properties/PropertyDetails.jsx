@@ -6,7 +6,7 @@ import { RepairSection } from '../repairs/RepairSection'
 import { formatDate, formatDecimal } from './property-format'
 
 export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted, onOpenInspection, historyPage, onHistoryPageChange,
-  onReportRepair, onEditRepair, repairPage, onRepairPageChange }) {
+  onEditRepair, repairPage, onRepairPageChange }) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
   const [confirming, setConfirming] = useState(false)
@@ -111,10 +111,9 @@ export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted, 
           )}
           {role === 'admin' && <RentSection key={id} propertyId={id} />}
           <InspectionHistory propertyId={id} page={historyPage} onPageChange={onHistoryPageChange}
-            onEdit={inspection => onOpenInspection(current.property, inspection)}
-            onReportRepair={role === 'inspector' ? inspection => onReportRepair(current.property, inspection) : undefined} />
+            onEdit={inspection => onOpenInspection(current.property, inspection)} />
           <RepairSection propertyId={id} role={role} page={repairPage} onPageChange={onRepairPageChange}
-            onReport={() => onReportRepair(current.property)} onEdit={repair => onEditRepair(current.property, repair)} />
+            onEdit={repair => onEditRepair(current.property, repair)} />
           {role === 'admin' && (
             <div className="property-delete-section">
               {confirming ? (

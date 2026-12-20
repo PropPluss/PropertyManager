@@ -29,9 +29,6 @@ function createPropertiesRouter(propertyService = createPropertyService({}), ins
   router.get('/:id/repairs', async (req, res) => {
     res.json(await repairService.list(req.auth, req.params.id, req.query.page ?? 1));
   });
-  router.post('/:id/repairs', requireRoles('inspector'), async (req, res) => {
-    res.status(201).json(await repairService.create(req.auth, req.params.id, req.body, req.get('Idempotency-Key')));
-  });
   router.patch('/:id/repairs/:repairId', requireRoles('admin'), async (req, res) => {
     res.json(await repairService.update(req.auth, req.params.id, req.params.repairId, req.body, req.get('If-Match')));
   });

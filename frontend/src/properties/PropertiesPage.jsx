@@ -58,29 +58,39 @@ export function PropertiesPage({ role }) {
         setScreen({ kind: 'details', id: screen.property.id })
       }
     }
-    return <InspectionForm property={screen.property} inspection={screen.inspection} onCancel={() => returnToDetails()}
-      onSaved={() => {
+    return <InspectionForm property={screen.property} inspection={screen.inspection}
+      onCancel={uncertain => {
+        if (uncertain) {
+          setHistoryPage(1)
+          setRepairPage(1)
+        }
+        returnToDetails(uncertain ? 'Verifică istoricul inspecțiilor și lista reparațiilor. Salvarea anterioară nu a putut fi confirmată.' : '')
+      }}
+      onSaved={repair => {
         if (!active.current) return
-        if (!screen.inspection) setHistoryPage(1)
-        returnToDetails(screen.inspection ? 'Constatările au fost actualizate.' : 'Inspecția a fost înregistrată.')
+        if (screen.inspection) {
+          returnToDetails('Constatările au fost actualizate.')
+        } else {
+          setHistoryPage(1)
+          if (repair) setRepairPage(1)
+          returnToDetails(repair ? 'Inspecția a fost înregistrată și reparația a fost semnalată.' : 'Inspecția a fost înregistrată.')
+        }
       }} />
   }
-  if (screen.kind === 'repair' && (screen.repair ? role === 'admin' : role === 'inspector')) {
-    function returnToDetails(message = '', refreshFirstPage = false) {
+  if (screen.kind === 'repair' && role === 'admin') {
+    function returnToDetails(message = '') {
       if (!active.current) return
-      if (refreshFirstPage) setRepairPage(1)
       setMessage(message)
       setScreen({ kind: 'details', id: screen.property.id })
     }
-    return <RepairForm property={screen.property} inspection={screen.inspection} repair={screen.repair}
-      onCancel={uncertain => returnToDetails(uncertain ? 'Verifică lista reparațiilor. Salvarea anterioară nu a putut fi confirmată.' : '', uncertain && !screen.repair)}
-      onSaved={() => returnToDetails(screen.repair ? 'Reparația a fost actualizată.' : 'Reparația a fost semnalată.', !screen.repair)} />
+    return <RepairForm property={screen.property} repair={screen.repair}
+      onCancel={uncertain => returnToDetails(uncertain ? 'Verifică lista reparațiilor. Salvarea anterioară nu a putut fi confirmată.' : '')}
+      onSaved={() => returnToDetails('Reparația a fost actualizată.')} />
   }
   if (screen.kind === 'details') {
     return <PropertyDetails id={screen.id} role={role} message={message} onBack={list}
       onEdit={property => { setMessage(''); setScreen({ kind: 'edit', property }) }}
       onOpenInspection={(property, inspection) => { setMessage(''); setScreen({ kind: 'inspection', property, inspection }) }}
-      onReportRepair={(property, inspection) => { setMessage(''); setScreen({ kind: 'repair', property, inspection }) }}
       onEditRepair={(property, repair) => { setMessage(''); setScreen({ kind: 'repair', property, repair }) }}
       historyPage={historyPage} onHistoryPageChange={setHistoryPage}
       repairPage={repairPage} onRepairPageChange={setRepairPage}

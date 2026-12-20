@@ -4,7 +4,7 @@ import { formatDate, formatDecimal } from '../properties/property-format'
 import { STATUSES, PRIORITIES, repairLabel } from './repair-format'
 import './repairs.css'
 
-export function RepairSection({ propertyId, role, page, onPageChange, onReport, onEdit }) {
+export function RepairSection({ propertyId, role, page, onPageChange, onEdit }) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
   const requestKey = `${propertyId}:${page}:${revision}`
@@ -26,7 +26,6 @@ export function RepairSection({ propertyId, role, page, onPageChange, onReport, 
     <section className="detail-section repair-section" aria-labelledby="repair-section-title">
       <div className="page-heading">
         <h2 id="repair-section-title">Reparații</h2>
-        {role === 'inspector' && <button className="primary-button compact-button" onClick={onReport}>Semnalează reparație</button>}
       </div>
       {!current && <p role="status">Se încarcă reparațiile…</p>}
       {current?.error && <>
@@ -44,7 +43,7 @@ export function RepairSection({ propertyId, role, page, onPageChange, onReport, 
             <thead><tr><th>Problemă</th><th>Stare</th><th>Costuri</th><th>Date</th>{role === 'admin' && <th>Acțiuni</th>}</tr></thead>
             <tbody>{data.repairs.map(repair => <tr key={repair.id}>
               <td data-label="Problemă"><strong>{repair.title}</strong><p className="repair-description">{repair.description}</p>
-                {repair.inspection_id && <span className="property-row-address">Inspecția din {formatDate(repair.inspection_date)}</span>}
+                <span className="property-row-address">Inspecția din {formatDate(repair.inspection_date)}</span>
               </td>
               <td data-label="Stare"><span className={`repair-status repair-status-${repair.status}`}>{repairLabel(STATUSES, repair.status)}</span>
                 <span className="property-row-address">Prioritate {repairLabel(PRIORITIES, repair.priority).toLocaleLowerCase('ro')}</span></td>

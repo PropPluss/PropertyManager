@@ -3,7 +3,7 @@ import { apiRequest } from '../lib/api'
 import { formatDate } from '../properties/property-format'
 import { formatCondition } from './inspection-format'
 
-export function InspectionHistory({ propertyId, page, onPageChange, onEdit, onReportRepair }) {
+export function InspectionHistory({ propertyId, page, onPageChange, onEdit }) {
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
   const requestKey = `${propertyId}:${page}:${revision}`
@@ -20,7 +20,7 @@ export function InspectionHistory({ propertyId, page, onPageChange, onEdit, onRe
 
   const current = result?.requestKey === requestKey ? result : null
   const inspections = current?.data?.inspections
-  const hasActions = Boolean(onReportRepair) || inspections?.some(inspection => inspection.canEdit)
+  const hasActions = inspections?.some(inspection => inspection.canEdit)
 
   return (
     <section className="detail-section" aria-labelledby="inspection-history-title">
@@ -49,16 +49,10 @@ export function InspectionHistory({ propertyId, page, onPageChange, onEdit, onRe
                   <td data-label="Observații" className="inspection-observations">{inspection.observations || '—'}</td>
                   {hasActions && (
                     <td data-label="Acțiuni">
-                      <div className="inspection-actions">
-                        {inspection.canEdit && (
-                          <button type="button" className="secondary-button compact-button" onClick={() => onEdit(inspection)}
-                            aria-label={`Editează inspecția din ${formatDate(inspection.inspection_date)}`}>Editează</button>
-                        )}
-                        {onReportRepair && (
-                          <button type="button" className="secondary-button compact-button" onClick={() => onReportRepair(inspection)}
-                            aria-label={`Semnalează reparație pentru inspecția din ${formatDate(inspection.inspection_date)}`}>Semnalează reparație</button>
-                        )}
-                      </div>
+                      {inspection.canEdit && (
+                        <button type="button" className="secondary-button compact-button" onClick={() => onEdit(inspection)}
+                          aria-label={`Editează inspecția din ${formatDate(inspection.inspection_date)}`}>Editează</button>
+                      )}
                     </td>
                   )}
                 </tr>

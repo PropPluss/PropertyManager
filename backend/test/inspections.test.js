@@ -3,17 +3,16 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { createPropertyFixture } = require('../test-support/property-fixture');
+const { createRentFixture } = require('../test-support/rent-fixture');
 
 const INSPECTOR_ID = '11111111-1111-4111-8111-111111111111';
 
 test('inspection registration binds records to the authenticated inspector and retries a draft safely', async t => {
-  const { app, rows, history, requests } = createPropertyFixture();
-  const propertyId = randomUUID();
+  const { app, propertyId, actors, as, requests, close } = await createRentFixture();
   const requestId = randomUUID();
-  rows.set(propertyId, { id: propertyId });
   const server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(async () => { await new Promise(resolve => server.close(resolve)); await close(); });
 
   const valid = { inspection_date: '2024-02-29', technical_condition: 'good', observations: '  Verificat.  ' };
   async function submit({ id = propertyId, key = requestId, role = 'inspector', body = valid } = {}) {
@@ -46,11 +45,11 @@ test('inspection registration binds records to the authenticated inspector and r
   assert.deepEqual(replay, { inspection });
   assert.equal(inspection.id, requestId);
   assert.equal(inspection.property_id, propertyId);
-  assert.equal(inspection.inspector_id, INSPECTOR_ID);
+  assert.equal(inspection.inspector_id, actors.inspector);
   assert.equal(inspection.observations, 'Verificat.');
-  assert.ok(requests.every(request => request.token === 'Bearer inspector-token'));
+  assert.ok(requests.every(request => request.actor === 'inspector'));
   assert.equal((await submit({ body: { ...valid, technical_condition: 'poor' } })).status, 409);
-  assert.deepEqual(history.inspections, [inspection]);
+  assert.deepEqual((await as('owner', 'select id from public.inspections')).rows, [{ id: requestId }]);
 
   const optional = await submit({ key: randomUUID(), body: { inspection_date: '2024-03-01', technical_condition: 'fair' } });
   assert.equal(optional.status, 201);

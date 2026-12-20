@@ -208,8 +208,8 @@ test('property CRUD and validation use the authenticated data boundary', async t
     assert.equal((await request('/map', { role: 'temporary' })).status, 403);
     assert.equal((await request('/map', { role: null })).status, 401);
     assert.deepEqual(state.requests.slice(firstRequest).map(row => row.token), [
-      'Bearer admin-token', 'Bearer admin-token', 'Bearer admin-token',
-      'Bearer inspector-token', 'Bearer inspector-token', 'Bearer inspector-token',
+      'Bearer admin-token', 'Bearer admin-token', 'Bearer admin-token', 'Bearer admin-token',
+      'Bearer inspector-token', 'Bearer inspector-token', 'Bearer inspector-token', 'Bearer inspector-token',
     ]);
   });
 });

@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { apiRequest } from '../lib/api'
 import { formatDate } from '../properties/property-format'
+import { PRIORITIES } from '../repairs/repair-format'
 import { CONDITIONS } from './inspection-format'
 
 export function InspectionForm({ property, inspection, onSaved, onCancel }) {
   const [busy, setBusy] = useState(false)
+  const [reportRepair, setReportRepair] = useState(false)
+  const [uncertain, setUncertain] = useState(false)
   const [error, setError] = useState(null)
   const pendingRequest = useRef(false)
-  const requestId = useRef(null)
+  const attempt = useRef(null)
   const previousCondition = inspection?.technical_condition ?? ''
   const previousObservations = inspection?.observations ?? ''
   const legacyCondition = previousCondition && !CONDITIONS.some(([value]) => value === previousCondition)
@@ -16,7 +19,7 @@ export function InspectionForm({ property, inspection, onSaved, onCancel }) {
     event.preventDefault()
     if (pendingRequest.current) return
 
-    const body = Object.fromEntries(new FormData(event.currentTarget))
+    let body = Object.fromEntries(new FormData(event.currentTarget))
     if (inspection) {
       if (body.technical_condition === previousCondition) delete body.technical_condition
       if (body.observations === previousObservations.replace(/\r\n?/g, '\n')) delete body.observations
@@ -24,6 +27,9 @@ export function InspectionForm({ property, inspection, onSaved, onCancel }) {
         onCancel()
         return
       }
+    } else if (reportRepair && !attempt.current) {
+      const { title, description, priority, estimated_cost, ...findings } = body
+      body = { ...findings, repair: { title, description, priority, estimated_cost: estimated_cost.trim().replace(',', '.') } }
     }
     pendingRequest.current = true
     setBusy(true)
@@ -34,12 +40,21 @@ export function InspectionForm({ property, inspection, onSaved, onCancel }) {
         await apiRequest(`${path}/${inspection.id}`, {
           method: 'PATCH', body, headers: { 'If-Match': `"${inspection.updated_at ?? 'unversioned'}"` },
         })
+        onSaved()
       } else {
-        requestId.current ??= crypto.randomUUID()
-        await apiRequest(path, { method: 'POST', body, headers: { 'Idempotency-Key': requestId.current } })
+        attempt.current ??= { body, headers: { 'Idempotency-Key': crypto.randomUUID() } }
+        const result = await apiRequest(path, { method: 'POST', ...attempt.current })
+        if (!result?.inspection?.id || (reportRepair && !result.repair?.id)) {
+          throw new Error('Salvarea inspecției nu a putut fi confirmată.')
+        }
+        onSaved(result.repair)
       }
-      onSaved()
     } catch (error) {
+      if (!inspection) {
+        const unconfirmed = !error.status || error.status >= 500
+        if (!unconfirmed) attempt.current = null
+        setUncertain(unconfirmed)
+      }
       setError(error)
     } finally {
       pendingRequest.current = false
@@ -72,7 +87,7 @@ export function InspectionForm({ property, inspection, onSaved, onCancel }) {
         </div>
       </div>
       <form onSubmit={submit} aria-busy={busy}>
-        <fieldset className="property-fieldset" disabled={busy}>
+        <fieldset className="property-fieldset" disabled={busy || uncertain}>
           <div className="property-form-grid">
             {!inspection && (
               <div className="form-field">
@@ -95,14 +110,51 @@ export function InspectionForm({ property, inspection, onSaved, onCancel }) {
               <textarea {...fieldAttributes('observations')} defaultValue={previousObservations} rows={4} />
               {fieldError('observations')}
             </div>
+            {!inspection && (
+              <label className="inspection-repair-toggle wide-field">
+                <input type="checkbox" checked={reportRepair} onChange={event => setReportRepair(event.target.checked)} />
+                Semnalează o reparație
+              </label>
+            )}
           </div>
         </fieldset>
+        {reportRepair && (
+          <fieldset className="property-fieldset" disabled={busy || uncertain}>
+            <legend>Detaliile reparației</legend>
+            <div className="property-form-grid">
+              <div className="form-field wide-field">
+                <label htmlFor="inspection-title">Titlu</label>
+                <input {...fieldAttributes('title')} required maxLength={200} />
+                {fieldError('title')}
+              </div>
+              <div className="form-field wide-field">
+                <label htmlFor="inspection-description">Descrierea problemei</label>
+                <textarea {...fieldAttributes('description')} required maxLength={10000} rows={4} />
+                {fieldError('description')}
+              </div>
+              <div className="form-field">
+                <label htmlFor="inspection-priority">Prioritate</label>
+                <select {...fieldAttributes('priority')} defaultValue="medium" required>
+                  {PRIORITIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                {fieldError('priority')}
+              </div>
+              <div className="form-field">
+                <label htmlFor="inspection-estimated_cost">Cost estimat (opțional)</label>
+                <input {...fieldAttributes('estimated_cost')} inputMode="decimal" maxLength={64} placeholder="250,00" />
+                {fieldError('estimated_cost')}
+              </div>
+            </div>
+          </fieldset>
+        )}
         {error && <p className="error-message" role="alert">{error.message}</p>}
         <div className="form-actions">
           <button type="submit" className="primary-button compact-button" disabled={busy}>
-            {busy ? 'Se salvează…' : 'Salvează inspecția'}
+            {busy ? 'Se salvează…' : uncertain ? 'Reîncearcă aceeași salvare' : 'Salvează inspecția'}
           </button>
-          <button type="button" className="secondary-button compact-button" disabled={busy} onClick={onCancel}>Anulează</button>
+          <button type="button" className="secondary-button compact-button" disabled={busy} onClick={() => onCancel(uncertain)}>
+            {uncertain ? 'Închide și verifică istoricul' : 'Anulează'}
+          </button>
         </div>
       </form>
     </section>

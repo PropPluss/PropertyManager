@@ -39,7 +39,9 @@ test('portfolio API aggregates the complete filtered PostgreSQL snapshot', async
     select gen_random_uuid(),id,$1,$2::date+case when name='Property 03' then 1 else 0 end,
       case name when 'Property 01' then 'fair' when 'Property 02' then 'legacy' else 'good' end
     from public.properties where name in ('Property 01','Property 02','Property 03')`, [f.actors.inspector, f.asOfDate]);
-  await f.as('owner', "insert into public.repairs (id,property_id,title,description,status,priority) select gen_random_uuid(),$1,'Test','Description','pending','low' from generate_series(1,2)", [f.propertyId]);
+  await f.as('owner', `insert into public.repairs (id,property_id,inspection_id,title,description,status,priority)
+    select gen_random_uuid(),property_id,id,'Test','Description','pending','low'
+    from public.inspections where property_id=$1 limit 2`, [f.propertyId]);
 
   await t.test('one read yields all-result counts and exact decimal sums without history multiplication', async () => {
     const before = f.requests.length;

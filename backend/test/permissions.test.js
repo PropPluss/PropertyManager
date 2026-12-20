@@ -27,7 +27,7 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
       const response=await request(suffix,{actor}); assert.equal(response.status,200,suffix);
       const data=await response.json();
       assert.ok(!JSON.stringify(data).includes('accessToken'));
-      if(suffix.endsWith('/map')) assert.deepEqual(Object.keys(data.locations[0]).sort(),['county_code','latitude','longitude','uat_code']);
+      if(suffix.endsWith('/map')) assert.deepEqual(Object.keys(data.locations[0]).sort(),['county_code','latitude','longitude','needs_repairs','uat_code']);
     }
     assert.equal((await f.as(actor,'select id from public.properties')).rows.length,1);
   });
@@ -113,13 +113,17 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
     const p=await create();
     f.control.beforePropertyDelete=async()=>{
       if(history==='rents') await f.as('owner',"insert into public.rents(property_id,amount,currency,effective_from) values ($1,1,'RON',$2)",[p.id,f.asOfDate]);
-      if(history==='inspections') await f.as('owner','insert into public.inspections(id,property_id,inspector_id,inspection_date) values ($1,$2,$3,$4)',[randomUUID(),p.id,f.actors.inspector,f.asOfDate]);
-      if(history==='repairs') await f.as('owner',"insert into public.repairs (id,property_id,title,description,status,priority) values ($1,$2,'Test','Description','pending','low')",[randomUUID(),p.id]);
+      if(history==='inspections' || history==='repairs') {
+        const inspectionId = randomUUID();
+        await f.as('owner','insert into public.inspections(id,property_id,inspector_id,inspection_date) values ($1,$2,$3,$4)',[inspectionId,p.id,f.actors.inspector,f.asOfDate]);
+        if(history==='repairs') await f.as('owner',"insert into public.repairs (id,property_id,inspection_id,title,description,status,priority) values ($1,$2,$3,'Test','Description','pending','low')",[randomUUID(),p.id,inspectionId]);
+      }
     };
     const response=await request(`/properties/${p.id}`,{method:'DELETE',headers:{'If-Match':`"${p.updated_at}"`}});
     assert.equal(response.status,409); assert.equal((await response.json()).error.code,'PROPERTY_HAS_HISTORY');
     assert.equal((await f.as('owner','select id from public.properties where id=$1',[p.id])).rows.length,1);
     await f.as('owner',`delete from public.${history} where property_id=$1`,[p.id]);
+    if(history==='repairs') await f.as('owner','delete from public.inspections where property_id=$1',[p.id]);
     await f.as('owner','delete from public.properties where id=$1',[p.id]);
   });
 

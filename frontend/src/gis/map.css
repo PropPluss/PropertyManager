@@ -74,6 +74,13 @@
   width: 18px;
 }
 
+.gis-legend .gis-repair-legend {
+  width: 8px;
+  height: 8px;
+  margin: 0 5px;
+  transform: rotate(45deg);
+}
+
 .gis-message {
   margin: 0;
 }

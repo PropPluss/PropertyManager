@@ -31,8 +31,16 @@
   color: #53665b;
 }
 
-.inspection-actions {
-  display: flex;
-  flex-wrap: wrap;
+.inspection-repair-toggle {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  justify-self: start;
+}
+
+.inspection-repair-toggle input {
+  width: 18px;
+  min-height: 0;
+  height: 18px;
+  margin: 0;
 }

@@ -8,7 +8,7 @@ import MapView from '@arcgis/core/views/MapView.js'
 import '@arcgis/core/assets/esri/themes/light/main.css'
 import { bindAdministrativeNavigation } from './administrative-navigation.js'
 import { countyGeoJson, uatGeoJson } from './boundary-assets.js'
-import { bindPropertyMarkers } from './property-markers.js'
+import { bindPropertyMarkers, repairMarkerColor } from './property-markers.js'
 import './map.css'
 
 const apiKey = import.meta.env.VITE_ARCGIS_API_KEY?.trim()
@@ -205,6 +205,7 @@ export default function MapPage() {
               {(showMunicipalities ? [counties, municipalities] : [counties]).map(({ id, title, color, width }) => (
                 <li key={id}><span style={{ backgroundColor: color, height: `${width}pt` }} />{title}</li>
               ))}
+              <li><span className="gis-repair-legend" style={{ backgroundColor: repairMarkerColor }} />Reparații deschise</li>
             </ul>
           )}
         </header>

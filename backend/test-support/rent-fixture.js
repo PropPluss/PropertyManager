@@ -61,7 +61,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
   }
   await db.query(`insert into public.properties (id,name,address,county_code,uat_code,latitude,longitude,property_type,surface_area)
     values ($1,'Apartament Central','Strada Exemplu 10','12','54975',46.77,23.59,'Apartament',84.25)`, [PROPERTY_ID]);
-  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql']) {
+  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql', '021_repairs_with_inspections.sql']) {
     await db.exec(await fs.readFile(path.join(__dirname, '../sql', file), 'utf8'));
   }
 
@@ -113,8 +113,10 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
               [body.p_property_id, body.p_request_id, body.p_amount, body.p_currency, body.p_effective_from]],
             property_inspection_history: ['select public.property_inspection_history($1,$2) as result', [body.p_property_id, body.p_offset]],
             property_repairs: ['select public.property_repairs($1,$2) as result', [body.p_property_id, body.p_offset]],
-            report_property_repair: ['select public.report_property_repair($1,$2,$3,$4,$5,$6,$7) as result',
-              [body.p_property_id, body.p_request_id, body.p_inspection_id, body.p_title, body.p_description, body.p_priority, body.p_estimated_cost]],
+            register_property_inspection: ['select public.register_property_inspection($1,$2,$3,$4,$5,$6) as result',
+              [body.p_property_id, body.p_request_id, body.p_inspection_date, body.p_technical_condition, body.p_observations, body.p_repair]],
+            property_map_locations: ['select coalesce(jsonb_agg(to_jsonb(row)),\'[]\'::jsonb) as result from public.property_map_locations($1) row',
+              [body.p_after]],
             update_property_repair: ['select public.update_property_repair($1,$2,$3,$4,$5,$6) as result',
               [body.p_property_id, body.p_repair_id, body.p_version, body.p_status, body.p_actual_cost, body.p_set_cost]],
           };
@@ -125,7 +127,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
             await hold;
           }
           const result = await as(actor, ...functions[name]);
-          if (['record_property_rent', 'report_property_repair', 'update_property_repair'].includes(name) && control.afterCommitFailure) {
+          if (['record_property_rent', 'register_property_inspection', 'update_property_repair'].includes(name) && control.afterCommitFailure) {
             control.afterCommitFailure = false;
             return Response.json({ code: 'upstream_failure', message: 'Provider detail must stay private' }, { status: 503 });
           }

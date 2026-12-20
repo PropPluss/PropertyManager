@@ -1,10 +1,11 @@
 const { randomUUID } = require('node:crypto');
 const { ApiError, unauthorized } = require('../lib/errors');
 const { isUuid, isCalendarDate, readTimestampVersion, nextTimestamp } = require('../lib/validation');
+const { validateRepairReport } = require('./repairs');
 
 const INSPECTION_COLUMNS = 'id,property_id,inspector_id,inspection_date,technical_condition,observations,created_at,updated_at';
 const EDITABLE_FIELDS = ['technical_condition', 'observations'];
-const CREATE_FIELDS = ['inspection_date', ...EDITABLE_FIELDS];
+const CREATE_FIELDS = ['inspection_date', ...EDITABLE_FIELDS, 'repair'];
 const TECHNICAL_CONDITIONS = ['good', 'fair', 'poor'];
 const PAGE_SIZE = 20;
 
@@ -59,8 +60,16 @@ function checkDatabaseError({ error, status }, operation = 'create') {
     };
     throw new ApiError(403, 'DATA_ACCESS_DENIED', messages[operation]);
   }
-  if (operation === 'create' && error.code === '23503') throw propertyNotFound();
-  if (operation !== 'list' && ['23514', '23502', '22001', '22007', '22P02'].includes(error.code)) {
+  if (operation === 'create') {
+    if (error.code === '23503') throw propertyNotFound();
+    if (error.code === '23505') {
+      throw new ApiError(409, 'INSPECTION_CONFLICT', 'Cererea este deja asociată unei alte înregistrări. Deschide un formular nou pentru o altă inspecție.');
+    }
+    if (error.code === '22003') {
+      throw new ApiError(400, 'INVALID_REPAIR', 'Costul estimat nu poate fi salvat.', { estimated_cost: 'Introdu o sumă mai mică.' });
+    }
+  }
+  if (operation !== 'list' && ['23514', '23502', '22001', '22007', '22023', '22P02'].includes(error.code)) {
     throw new ApiError(400, 'INVALID_INSPECTION', 'Datele inspecției nu respectă cerințele bazei de date.');
   }
   throw serviceUnavailable(operation);
@@ -77,31 +86,16 @@ function createInspectionService({ createDataClient }) {
     if (requestId !== undefined && !isUuid(requestId)) {
       throw new ApiError(400, 'INVALID_IDEMPOTENCY_KEY', 'Identificatorul cererii nu este valid.');
     }
-    const values = validateInspection(body);
-    const db = client(auth, 'create');
-    const now = new Date().toISOString();
-    const record = {
-      ...values,
-      id: requestId?.toLowerCase() || randomUUID(),
-      property_id: propertyId.toLowerCase(),
-      inspector_id: auth.userId,
-      created_at: now,
-      updated_at: now,
-    };
-    const result = await db.from('inspections').insert(record).select(INSPECTION_COLUMNS).single().retry(false);
-    if (requestId && result.error?.code === '23505') {
-      const previous = await db.from('inspections').select(INSPECTION_COLUMNS)
-        .eq('id', record.id).eq('inspector_id', record.inspector_id).maybeSingle().retry(false);
-      checkDatabaseError(previous);
-      // A retry can follow a successful insert whose response was lost.
-      const matchingFields = [...CREATE_FIELDS, 'property_id'];
-      if (previous.data && matchingFields.every(field => previous.data[field] === record[field])) {
-        return { inspection: previous.data };
-      }
-      throw new ApiError(409, 'INSPECTION_CONFLICT', 'Cererea este deja asociată unei alte înregistrări. Deschide un formular nou pentru o altă inspecție.');
-    }
+    const { inspection_date, technical_condition, observations, repair } = validateInspection(body);
+    const repairReport = repair == null ? null : validateRepairReport(repair);
+    const result = await client(auth, 'create').rpc('register_property_inspection', {
+      p_property_id: propertyId, p_request_id: requestId ?? randomUUID(),
+      p_inspection_date: inspection_date, p_technical_condition: technical_condition,
+      p_observations: observations, p_repair: repairReport,
+    }).retry(false);
     checkDatabaseError(result);
-    return { inspection: result.data };
+    if (!result.data?.inspection?.id || (repairReport && !result.data.repair?.id)) throw serviceUnavailable('create');
+    return result.data;
   }
 
   async function list(auth, propertyId, page = 1) {

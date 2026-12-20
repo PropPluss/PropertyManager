@@ -14,6 +14,14 @@ const pinSymbol = new SimpleMarkerSymbol({
   yoffset: 10,
 })
 
+export const repairMarkerColor = '#a04713'
+const repairSymbol = new SimpleMarkerSymbol({
+  style: 'diamond',
+  color: repairMarkerColor,
+  outline: { color: '#fff', width: 1.5 },
+  size: 20,
+})
+
 function administrativeCode(value) {
   const text = String(value ?? '').trim()
   const code = Number(text)
@@ -22,7 +30,7 @@ function administrativeCode(value) {
 
 function groupByCounty(locations) {
   const counties = new Map()
-  for (const { county_code, uat_code, latitude, longitude } of locations) {
+  for (const { county_code, uat_code, latitude, longitude, needs_repairs } of locations) {
     const countyCode = administrativeCode(county_code)
     if (countyCode === null) continue
 
@@ -34,7 +42,7 @@ function groupByCounty(locations) {
     if (municipalityCode === null) continue
 
     if (!county.municipalities.has(municipalityCode)) county.municipalities.set(municipalityCode, [])
-    county.municipalities.get(municipalityCode).push({ latitude, longitude })
+    county.municipalities.get(municipalityCode).push({ latitude, longitude, needs_repairs })
   }
   return counties
 }
@@ -67,9 +75,9 @@ function propertyPins(locations) {
   return locations.filter(({ latitude, longitude }) => (
     Number.isFinite(latitude) && Math.abs(latitude) <= 90
     && Number.isFinite(longitude) && Math.abs(longitude) <= 180
-  )).map(({ latitude, longitude }) => new Graphic({
+  )).map(({ latitude, longitude, needs_repairs }) => new Graphic({
     geometry: { type: 'point', latitude, longitude, spatialReference: { wkid: 4326 } },
-    symbol: pinSymbol,
+    symbol: needs_repairs ? repairSymbol : pinSymbol,
   }))
 }
 
