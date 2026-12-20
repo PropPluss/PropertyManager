@@ -1,0 +1,52 @@
+const { test, expect } = require('./support/fixtures.cjs');
+
+test('repair reporting, inspection association, and admin resolution are visible to both roles', async ({ app, page }) => {
+  await app.login('inspector'); await app.properties(); await app.details();
+  const repairs = page.getByRole('region', { name: 'Reparații', exact: true });
+  await expect(repairs.getByText('Această proprietate nu are reparații semnalate.')).toBeVisible();
+  await page.getByRole('button', { name: 'Adaugă inspecție', exact: true }).click();
+  await page.getByLabel('Data inspecției', { exact: true }).fill(app.state.asOfDate);
+  await page.getByLabel('Stare tehnică', { exact: true }).selectOption('poor');
+  await page.getByRole('button', { name: 'Salvează inspecția', exact: true }).click();
+  const history = page.getByRole('region', { name: 'Istoricul inspecțiilor' });
+  await history.getByRole('button', { name: /^Semnalează reparație pentru inspecția/ }).click();
+  await page.getByLabel('Titlu', { exact: true }).fill('Fereastră deteriorată');
+  await page.getByLabel('Descrierea problemei').fill('Apa intră la ploaie.');
+  await page.getByLabel('Prioritate', { exact: true }).selectOption('high');
+  await page.getByLabel('Cost estimat (opțional)').fill('250,50');
+  app.state.control.afterCommitFailure = true;
+  await page.getByRole('button', { name: 'Salvează reparația', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reîncearcă aceeași salvare' })).toBeVisible();
+  await expect(page.getByLabel('Titlu', { exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Reîncearcă aceeași salvare' }).click();
+  await expect(repairs.getByRole('row').filter({ hasText: 'Fereastră deteriorată' })).toContainText('Semnalată');
+  await expect(repairs.getByText('Estimat 250,50')).toBeVisible();
+  await expect(repairs.getByText(/Inspecția din/)).toBeVisible();
+  expect((await app.state.as('owner', 'select id from public.repairs')).rows).toHaveLength(1);
+  await expect(repairs.getByRole('button', { name: /^Actualizează reparația/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Ieși din cont', exact: true }).click();
+  await app.login(); await app.properties(); await app.details();
+  await expect(repairs.getByRole('button', { name: 'Semnalează reparație', exact: true })).toHaveCount(0);
+  await repairs.getByRole('button', { name: 'Actualizează reparația Fereastră deteriorată' }).click();
+  await page.getByLabel('Stare', { exact: true }).selectOption('in_progress');
+  await page.getByRole('button', { name: 'Salvează reparația' }).click();
+  await expect(repairs.getByRole('row').filter({ hasText: 'Fereastră deteriorată' })).toContainText('În lucru');
+  await repairs.getByRole('button', { name: 'Actualizează reparația Fereastră deteriorată' }).click();
+  await page.getByLabel('Stare', { exact: true }).selectOption('resolved');
+  await page.getByLabel('Cost efectiv (opțional)').fill('200');
+  await page.getByRole('button', { name: 'Salvează reparația' }).click();
+  await expect(repairs.getByRole('row').filter({ hasText: 'Fereastră deteriorată' })).toContainText('Rezolvată');
+  await expect(repairs.getByText('Efectiv 200,00')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ieși din cont', exact: true }).click();
+  await app.login('inspector'); await app.properties(); await app.details();
+  await expect(repairs.getByRole('row').filter({ hasText: 'Fereastră deteriorată' })).toContainText('Rezolvată');
+  await repairs.getByRole('button', { name: 'Semnalează reparație', exact: true }).click();
+  await page.getByLabel('Titlu', { exact: true }).fill('Ușă');
+  await page.getByLabel('Descrierea problemei').fill('Balama ruptă');
+  await page.getByRole('button', { name: 'Salvează reparația' }).click();
+  await expect(repairs.getByRole('row').filter({ hasText: 'Balama ruptă' })).toContainText('Semnalată');
+  const { rows } = await app.state.as('owner', 'select inspection_id from public.repairs where title = $1', ['Ușă']);
+  expect(rows[0].inspection_id).toBeNull();
+});

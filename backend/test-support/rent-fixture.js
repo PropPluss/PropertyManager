@@ -6,6 +6,7 @@ const { createDataClientFactory } = require('../lib/data-client');
 const { createPropertyService } = require('../services/properties');
 const { createInspectionService } = require('../services/inspections');
 const { createRentService } = require('../services/rents');
+const { createRepairService } = require('../services/repairs');
 const { unauthorized, forbidden } = require('../lib/errors');
 const { isUuid } = require('../lib/validation');
 
@@ -37,7 +38,11 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
       id uuid primary key, property_id uuid references public.properties(id), inspector_id uuid references auth.users(id),
       inspection_date date, technical_condition varchar, observations text, created_at timestamp default now(), updated_at timestamp default now()
     );
-    create table public.repairs (id uuid primary key, property_id uuid references public.properties(id));
+    create table public.repairs (
+      id uuid primary key, property_id uuid not null references public.properties(id), inspection_id uuid references public.inspections(id),
+      title varchar not null, description text not null, status varchar not null, priority varchar not null,
+      estimated_cost numeric, actual_cost numeric, created_at timestamp default now(), resolved_at timestamp
+    );
     create table public.rents (
       id uuid primary key default gen_random_uuid(), property_id uuid not null references public.properties(id),
       amount numeric not null, currency varchar(3) not null, effective_from date not null, created_at timestamp not null default now()
@@ -56,7 +61,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
   }
   await db.query(`insert into public.properties (id,name,address,county_code,uat_code,latitude,longitude,property_type,surface_area)
     values ($1,'Apartament Central','Strada Exemplu 10','12','54975',46.77,23.59,'Apartament',84.25)`, [PROPERTY_ID]);
-  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql']) {
+  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql']) {
     await db.exec(await fs.readFile(path.join(__dirname, '../sql', file), 'utf8'));
   }
 
@@ -107,6 +112,11 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
             record_property_rent: ['select public.record_property_rent($1,$2,$3,$4,$5) as result',
               [body.p_property_id, body.p_request_id, body.p_amount, body.p_currency, body.p_effective_from]],
             property_inspection_history: ['select public.property_inspection_history($1,$2) as result', [body.p_property_id, body.p_offset]],
+            property_repairs: ['select public.property_repairs($1,$2) as result', [body.p_property_id, body.p_offset]],
+            report_property_repair: ['select public.report_property_repair($1,$2,$3,$4,$5,$6,$7) as result',
+              [body.p_property_id, body.p_request_id, body.p_inspection_id, body.p_title, body.p_description, body.p_priority, body.p_estimated_cost]],
+            update_property_repair: ['select public.update_property_repair($1,$2,$3,$4,$5,$6) as result',
+              [body.p_property_id, body.p_repair_id, body.p_version, body.p_status, body.p_actual_cost, body.p_set_cost]],
           };
           if (!functions[name]) throw new Error('Unsupported fixture function');
           if (name === 'record_property_rent' && control.holdNextWrite) {
@@ -115,7 +125,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
             await hold;
           }
           const result = await as(actor, ...functions[name]);
-          if (name === 'record_property_rent' && control.afterCommitFailure) {
+          if (['record_property_rent', 'report_property_repair', 'update_property_repair'].includes(name) && control.afterCommitFailure) {
             control.afterCommitFailure = false;
             return Response.json({ code: 'upstream_failure', message: 'Provider detail must stay private' }, { status: 503 });
           }
@@ -191,6 +201,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
     propertyService: createPropertyService({ createDataClient, deletionEnabled: true }),
     inspectionService: createInspectionService({ createDataClient }),
     rentService: createRentService({ createDataClient }),
+    repairService: createRepairService({ createDataClient }),
     verifyToken: async token => {
       const actor = resolveToken(token);
       const userId = ACTORS[actor] || (isUuid(actor) ? actor : null);

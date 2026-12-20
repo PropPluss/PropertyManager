@@ -3,8 +3,9 @@ const { requireRoles } = require('../middleware/auth');
 const { createPropertyService } = require('../services/properties');
 const { createInspectionService } = require('../services/inspections');
 const { createRentService } = require('../services/rents');
+const { createRepairService } = require('../services/repairs');
 
-function createPropertiesRouter(propertyService = createPropertyService({}), inspectionService = createInspectionService({}), rentService = createRentService({})) {
+function createPropertiesRouter(propertyService = createPropertyService({}), inspectionService = createInspectionService({}), rentService = createRentService({}), repairService = createRepairService({})) {
   const router = express.Router();
   router.use(requireRoles('admin', 'inspector'));
   router.get('/', async (req, res) => {
@@ -24,6 +25,15 @@ function createPropertiesRouter(propertyService = createPropertyService({}), ins
   });
   router.post('/:id/rents', requireRoles('admin'), async (req, res) => {
     res.status(201).json(await rentService.create(req.auth, req.params.id, req.body, req.get('Idempotency-Key')));
+  });
+  router.get('/:id/repairs', async (req, res) => {
+    res.json(await repairService.list(req.auth, req.params.id, req.query.page ?? 1));
+  });
+  router.post('/:id/repairs', requireRoles('inspector'), async (req, res) => {
+    res.status(201).json(await repairService.create(req.auth, req.params.id, req.body, req.get('Idempotency-Key')));
+  });
+  router.patch('/:id/repairs/:repairId', requireRoles('admin'), async (req, res) => {
+    res.json(await repairService.update(req.auth, req.params.id, req.params.repairId, req.body, req.get('If-Match')));
   });
   router.post('/', requireRoles('admin'), async (req, res) => {
     res.status(201).json(await propertyService.create(req.auth, req.body));

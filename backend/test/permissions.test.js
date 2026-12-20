@@ -114,7 +114,7 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
     f.control.beforePropertyDelete=async()=>{
       if(history==='rents') await f.as('owner',"insert into public.rents(property_id,amount,currency,effective_from) values ($1,1,'RON',$2)",[p.id,f.asOfDate]);
       if(history==='inspections') await f.as('owner','insert into public.inspections(id,property_id,inspector_id,inspection_date) values ($1,$2,$3,$4)',[randomUUID(),p.id,f.actors.inspector,f.asOfDate]);
-      if(history==='repairs') await f.as('owner','insert into public.repairs values ($1,$2)',[randomUUID(),p.id]);
+      if(history==='repairs') await f.as('owner',"insert into public.repairs (id,property_id,title,description,status,priority) values ($1,$2,'Test','Description','pending','low')",[randomUUID(),p.id]);
     };
     const response=await request(`/properties/${p.id}`,{method:'DELETE',headers:{'If-Match':`"${p.updated_at}"`}});
     assert.equal(response.status,409); assert.equal((await response.json()).error.code,'PROPERTY_HAS_HISTORY');

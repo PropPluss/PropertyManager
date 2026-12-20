@@ -20,4 +20,11 @@ function nextTimestamp(version) {
   return new Date(Math.max(Date.now(), version ? Date.parse(utcVersion) + 1 : 0)).toISOString();
 }
 
-module.exports = { isUuid, isCalendarDate, readTimestampVersion, nextTimestamp };
+function normalizeAmount(value) {
+  if (typeof value !== 'string' || value.length > 64 || !/^\d+(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const [whole, fraction = ''] = value.trim().split('.');
+  const integer = whole.replace(/^0+(?=\d)/, '');
+  return integer.length <= 30 ? `${integer}.${fraction.padEnd(2, '0')}` : null;
+}
+
+module.exports = { isUuid, isCalendarDate, readTimestampVersion, nextTimestamp, normalizeAmount };

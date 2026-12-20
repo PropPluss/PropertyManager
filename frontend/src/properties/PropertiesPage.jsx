@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '../lib/api'
 import { InspectionForm } from '../inspections/InspectionForm'
+import { RepairForm } from '../repairs/RepairForm'
 import { PropertyForm } from './PropertyForm'
 import { PropertyDetails } from './PropertyDetails'
 import { PropertiesList } from './PropertiesList'
@@ -12,6 +13,7 @@ export function PropertiesPage({ role }) {
   const [filters, setFilters] = useState({ q: '', county_code: '', uat_code: '', property_type: '', sort: 'created_desc' })
   const [draftFilters, setDraftFilters] = useState(filters)
   const [historyPage, setHistoryPage] = useState(1)
+  const [repairPage, setRepairPage] = useState(1)
   const [message, setMessage] = useState('')
   const active = useRef(false)
 
@@ -23,6 +25,7 @@ export function PropertiesPage({ role }) {
   function list() {
     setMessage('')
     setHistoryPage(1)
+    setRepairPage(1)
     setScreen({ kind: 'list' })
   }
 
@@ -62,12 +65,26 @@ export function PropertiesPage({ role }) {
         returnToDetails(screen.inspection ? 'Constatările au fost actualizate.' : 'Inspecția a fost înregistrată.')
       }} />
   }
+  if (screen.kind === 'repair' && (screen.repair ? role === 'admin' : role === 'inspector')) {
+    function returnToDetails(message = '', refreshFirstPage = false) {
+      if (!active.current) return
+      if (refreshFirstPage) setRepairPage(1)
+      setMessage(message)
+      setScreen({ kind: 'details', id: screen.property.id })
+    }
+    return <RepairForm property={screen.property} inspection={screen.inspection} repair={screen.repair}
+      onCancel={uncertain => returnToDetails(uncertain ? 'Verifică lista reparațiilor. Salvarea anterioară nu a putut fi confirmată.' : '', uncertain && !screen.repair)}
+      onSaved={() => returnToDetails(screen.repair ? 'Reparația a fost actualizată.' : 'Reparația a fost semnalată.', !screen.repair)} />
+  }
   if (screen.kind === 'details') {
     return <PropertyDetails id={screen.id} role={role} message={message} onBack={list}
       onEdit={property => { setMessage(''); setScreen({ kind: 'edit', property }) }}
       onOpenInspection={(property, inspection) => { setMessage(''); setScreen({ kind: 'inspection', property, inspection }) }}
+      onReportRepair={(property, inspection) => { setMessage(''); setScreen({ kind: 'repair', property, inspection }) }}
+      onEditRepair={(property, repair) => { setMessage(''); setScreen({ kind: 'repair', property, repair }) }}
       historyPage={historyPage} onHistoryPageChange={setHistoryPage}
-      onDeleted={() => { setHistoryPage(1); setMessage('Proprietatea a fost ștearsă.'); setScreen({ kind: 'list' }) }} />
+      repairPage={repairPage} onRepairPageChange={setRepairPage}
+      onDeleted={() => { setHistoryPage(1); setRepairPage(1); setMessage('Proprietatea a fost ștearsă.'); setScreen({ kind: 'list' }) }} />
   }
   return <PropertiesList role={role} page={page} onPageChange={setPage} message={message}
     filters={filters} draftFilters={draftFilters} onDraftChange={setDraftFilters}

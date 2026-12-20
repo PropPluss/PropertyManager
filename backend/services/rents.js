@@ -1,5 +1,5 @@
 const { ApiError, unauthorized } = require('../lib/errors');
-const { isUuid, isCalendarDate } = require('../lib/validation');
+const { isUuid, isCalendarDate, normalizeAmount } = require('../lib/validation');
 
 const FIELDS = ['amount', 'currency', 'effective_from'];
 const CURRENCIES = ['RON', 'EUR'];
@@ -9,13 +9,6 @@ function unavailable(mutation = false) {
   return new ApiError(503, 'RENT_SERVICE_UNAVAILABLE', mutation
     ? 'Salvarea chiriei nu a putut fi confirmată. Reîncearcă aceeași înregistrare sau verifică istoricul.'
     : 'Chiriile nu pot fi încărcate momentan. Încearcă din nou.');
-}
-
-function normalizeAmount(value) {
-  if (typeof value !== 'string' || value.length > 64 || !/^\d+(?:\.\d{1,2})?$/.test(value.trim())) return null;
-  const [whole, fraction = ''] = value.trim().split('.');
-  const integer = whole.replace(/^0+(?=\d)/, '');
-  return integer.length <= 30 ? `${integer}.${fraction.padEnd(2, '0')}` : null;
 }
 
 function validateRent(body) {

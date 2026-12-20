@@ -6,6 +6,7 @@ const { createDataClientFactory } = require('./lib/data-client');
 const { createPropertyService } = require('./services/properties');
 const { createInspectionService } = require('./services/inspections');
 const { createRentService } = require('./services/rents');
+const { createRepairService } = require('./services/repairs');
 
 const port = Number(process.env.PORT || 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -35,7 +36,8 @@ const propertyService = createPropertyService({
 });
 const inspectionService = createInspectionService({ createDataClient });
 const rentService = createRentService({ createDataClient });
-const app = createApp({ verifyToken, userService, propertyService, inspectionService, rentService });
+const repairService = createRepairService({ createDataClient });
+const app = createApp({ verifyToken, userService, propertyService, inspectionService, rentService, repairService });
 
 app.listen(port).on('listening', () => {
   console.log(`Server listening on port ${port}`);
