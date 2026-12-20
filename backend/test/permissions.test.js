@@ -23,11 +23,13 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
   };
 
   for(const actor of ['admin','inspector']) await t.test(`PERM-01 ${actor}: permitted property/inspection reads and map projection`,async()=>{
-    for(const suffix of ['/properties',`/properties/${f.propertyId}`,'/properties/map',`/properties/${f.propertyId}/inspections`]) {
+    for(const suffix of ['/properties',`/properties/${f.propertyId}`,'/properties/map',`/properties/${f.propertyId}/map-summary`,`/properties/${f.propertyId}/inspections`]) {
       const response=await request(suffix,{actor}); assert.equal(response.status,200,suffix);
       const data=await response.json();
       assert.ok(!JSON.stringify(data).includes('accessToken'));
-      if(suffix.endsWith('/map')) assert.deepEqual(Object.keys(data.locations[0]).sort(),['county_code','latitude','longitude','needs_repairs','uat_code']);
+      if(suffix.endsWith('/map')) assert.deepEqual(Object.keys(data.locations[0]).sort(),[
+        'county_code','id','latitude','longitude','needs_repairs','property_type','technical_condition','uat_code',
+      ]);
     }
     assert.equal((await f.as(actor,'select id from public.properties')).rows.length,1);
   });
@@ -44,6 +46,7 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
     const before=f.requests.length;
     for(const [suffix,method,body] of [
       ['/properties','GET'],['/properties/map','GET'],[`/properties/${f.propertyId}`,'GET'],
+      [`/properties/${f.propertyId}/map-summary`,'GET'],
       [`/properties/${f.propertyId}/inspections`,'GET'],[`/properties/${f.propertyId}/rents`,'GET'],
       [`/properties/${f.propertyId}/rents`,'POST',{amount:'1',currency:'RON',effective_from:f.asOfDate}],
       [`/properties/${f.propertyId}/inspections`,'POST',{inspection_date:f.asOfDate,technical_condition:'good'}],['/users','GET'],

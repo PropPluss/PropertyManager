@@ -13,6 +13,13 @@ function createPropertiesRouter(propertyService = createPropertyService({}), ins
     res.json(await propertyService.list(req.auth, page, filters));
   });
   router.get('/map', async (req, res) => res.json(await propertyService.listMapLocations(req.auth)));
+  router.get('/:id/map-summary', async (req, res) => {
+    const [summary, inspection] = await Promise.all([
+      propertyService.getMapSummary(req.auth, req.params.id),
+      inspectionService.latestCondition(req.auth, req.params.id),
+    ]);
+    res.json({ ...summary, ...inspection });
+  });
   router.get('/:id', async (req, res) => {
     const result = await propertyService.get(req.auth, req.params.id);
     res.set('ETag', `"${result.property.updated_at}"`).json(result);

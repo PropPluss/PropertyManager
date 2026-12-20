@@ -30,7 +30,8 @@ function administrativeCode(value) {
 
 function groupByCounty(locations) {
   const counties = new Map()
-  for (const { county_code, uat_code, latitude, longitude, needs_repairs } of locations) {
+  for (const location of locations) {
+    const { county_code, uat_code } = location
     const countyCode = administrativeCode(county_code)
     if (countyCode === null) continue
 
@@ -42,9 +43,15 @@ function groupByCounty(locations) {
     if (municipalityCode === null) continue
 
     if (!county.municipalities.has(municipalityCode)) county.municipalities.set(municipalityCode, [])
-    county.municipalities.get(municipalityCode).push({ latitude, longitude, needs_repairs })
+    county.municipalities.get(municipalityCode).push(location)
   }
   return counties
+}
+
+function matchesFilters(location, { condition, propertyType, repairs }) {
+  return (!condition || location.technical_condition === condition)
+    && (!propertyType || location.property_type === propertyType)
+    && (!repairs || location.needs_repairs === (repairs === 'open'))
 }
 
 function createCountSymbol(count) {
@@ -75,17 +82,21 @@ function propertyPins(locations) {
   return locations.filter(({ latitude, longitude }) => (
     Number.isFinite(latitude) && Math.abs(latitude) <= 90
     && Number.isFinite(longitude) && Math.abs(longitude) <= 180
-  )).map(({ latitude, longitude, needs_repairs }) => new Graphic({
+  )).map(({ id, latitude, longitude, needs_repairs }) => new Graphic({
     geometry: { type: 'point', latitude, longitude, spatialReference: { wkid: 4326 } },
+    attributes: { propertyId: id },
     symbol: needs_repairs ? repairSymbol : pinSymbol,
   }))
 }
 
-export function bindPropertyMarkers(map, { countyLayer, municipalityLayer, onError }) {
+export function bindPropertyMarkers(map, { countyLayer, municipalityLayer, initialFilters, onGraphicsReset, onReady, onError }) {
   const layer = new GraphicsLayer({ id: 'property-markers', title: 'Proprietăți' })
   const controller = new AbortController()
   const boundaries = new Map()
   const countSymbols = new Map()
+  let locations
+  let filters = initialFilters
+  let filtersAvailable = false
   let counties
   let level
   let revision = 0
@@ -115,8 +126,11 @@ export function bindPropertyMarkers(map, { countyLayer, municipalityLayer, onErr
       where: overview ? propertyAreas : `countyCode = ${countyCode} AND ${propertyAreas}`,
       outFields: overview ? ['name', 'countyCode'] : ['name', 'countyCode', 'natCode'],
       returnGeometry: true,
+    }).catch(error => {
+      if (currentRevision === revision) throw error
+      return null
     })
-    if (controller.signal.aborted || currentRevision !== revision) return
+    if (!result || controller.signal.aborted || currentRevision !== revision) return
 
     const graphics = []
     for (const feature of result.features) {
@@ -140,20 +154,38 @@ export function bindPropertyMarkers(map, { countyLayer, municipalityLayer, onErr
     if (!controller.signal.aborted) onError()
   }
 
-  apiRequest('/api/properties/map', { signal: controller.signal }).then(({ locations }) => {
-    if (controller.signal.aborted) return
-    counties = groupByCounty(locations)
+  function applyFilters() {
+    if (!locations) return
+
+    counties = groupByCounty(filtersAvailable ? locations.filter(location => matchesFilters(location, filters)) : locations)
     return render()
+  }
+
+  apiRequest('/api/properties/map', { signal: controller.signal }).then(data => {
+    if (controller.signal.aborted) return
+
+    locations = data.locations
+    filtersAvailable = data.filtersAvailable === true
+    const propertyTypes = [...new Set(locations.map(location => location.property_type).filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right, 'ro'))
+    onReady({ filtersAvailable, propertyTypes })
+    return applyFilters()
   }).catch(reportError)
 
   return {
     layer,
     boundaryFor: graphic => boundaries.get(graphic.attributes?.boundaryCode),
+    setFilters(nextFilters) {
+      filters = nextFilters
+      onGraphicsReset()
+      applyFilters()?.catch(reportError)
+    },
     setLevel(nextLevel) {
       if (level?.kind === nextLevel.kind && level.countyCode === nextLevel.countyCode
         && level.municipalityCode === nextLevel.municipalityCode) return
 
       level = nextLevel
+      onGraphicsReset()
       render().catch(reportError)
     },
     destroy() {

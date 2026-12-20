@@ -61,7 +61,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
   }
   await db.query(`insert into public.properties (id,name,address,county_code,uat_code,latitude,longitude,property_type,surface_area)
     values ($1,'Apartament Central','Strada Exemplu 10','12','54975',46.77,23.59,'Apartament',84.25)`, [PROPERTY_ID]);
-  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql', '021_repairs_with_inspections.sql', '022_property_deletion.sql']) {
+  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql', '021_repairs_with_inspections.sql', '022_property_deletion.sql', '023_map_filters.sql']) {
     await db.exec(await fs.readFile(path.join(__dirname, '../sql', file), 'utf8'));
   }
 
@@ -88,6 +88,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
   const propertyFields = ['id','name','address','county_code','uat_code','latitude','longitude','property_type',
     'surface_area','construction_year','purchase_date','purchase_price','description','created_at','updated_at'];
   const inspectionFields = ['id','property_id','inspector_id','inspection_date','technical_condition','observations','created_at','updated_at'];
+  const repairFields = ['id','property_id','title','status','priority','created_at'];
   const createDataClient = createDataClientFactory({
     url: 'https://rent-data-fixture.supabase.co', publicKey: 'sb_publishable_fixture',
     fetchImpl: async (input, options) => {
@@ -117,6 +118,8 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
               [body.p_property_id, body.p_request_id, body.p_inspection_date, body.p_technical_condition, body.p_observations, body.p_repair]],
             property_map_locations: ['select coalesce(jsonb_agg(to_jsonb(row)),\'[]\'::jsonb) as result from public.property_map_locations($1) row',
               [body.p_after]],
+            property_map_filter_locations: ['select coalesce(jsonb_agg(to_jsonb(row)),\'[]\'::jsonb) as result from public.property_map_filter_locations($1) row',
+              [body.p_after]],
             update_property_repair: ['select public.update_property_repair($1,$2,$3,$4,$5,$6) as result',
               [body.p_property_id, body.p_repair_id, body.p_version, body.p_status, body.p_actual_cost, body.p_set_cost]],
             delete_property_with_history: ['select public.delete_property_with_history($1,$2) as result',
@@ -141,7 +144,8 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
           return Response.json(result.rows[0].result);
         }
         if (!['properties', 'rents', 'inspections', 'repairs'].includes(name)) throw new Error('Unsupported fixture table');
-        const allowed = name === 'properties' ? propertyFields : name === 'inspections' ? inspectionFields : ['id', 'property_id'];
+        const allowed = name === 'properties' ? propertyFields : name === 'inspections' ? inspectionFields
+          : name === 'repairs' ? repairFields : ['id', 'property_id'];
         const params = [];
         const conditions = [];
         for (const [field, filter] of url.searchParams) {
@@ -151,6 +155,13 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
             conditions.push(`"${field}" ${filter.startsWith('eq.') ? '=' : '>'} $${params.length}`);
           }
           if (filter === 'is.null') conditions.push(`"${field}" is null`);
+          if (filter.startsWith('in.(') && filter.endsWith(')')) {
+            const placeholders = filter.slice(4, -1).split(',').map(value => {
+              params.push(value);
+              return `$${params.length}`;
+            });
+            conditions.push(`"${field}" in (${placeholders.join(',')})`);
+          }
         }
         const where = conditions.length ? ` where ${conditions.join(' and ')}` : '';
         if (method === 'HEAD') {
@@ -175,9 +186,11 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
         }
         else if (method === 'GET') {
           const order = (url.searchParams.get('order') || 'id.asc').split(',').map(term => {
-            const [field, direction] = term.split('.');
-            if (!allowed.includes(field) || !['asc','desc'].includes(direction)) throw new Error('Unsupported fixture order');
-            return `"${field}" ${direction}`;
+            const [field, direction, nulls] = term.split('.');
+            if (!allowed.includes(field) || !['asc','desc'].includes(direction)
+              || (nulls && !['nullsfirst','nullslast'].includes(nulls))) throw new Error('Unsupported fixture order');
+            const nullOrder = nulls ? (nulls === 'nullsfirst' ? ' nulls first' : ' nulls last') : '';
+            return `"${field}" ${direction}${nullOrder}`;
           }).join(',');
           params.push(Number(url.searchParams.get('limit') || 1000), Number(url.searchParams.get('offset') || 0));
           query = `select ${columns} from public."${name}"${where} order by ${order} limit $${params.length-1} offset $${params.length}`;

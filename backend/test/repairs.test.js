@@ -36,9 +36,20 @@ test('repair reporting is atomic with inspection registration and tracking stays
     return locations.find(location => location.county_code === '12').needs_repairs;
   }
 
+  async function mapSummary(actor = 'inspector') {
+    const response = await request({ actor, path: 'map-summary' });
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+
   const empty = await (await request()).json();
   assert.deepEqual(empty.counts, { pending: 0, in_progress: 0, resolved: 0, unknown: 0 });
   assert.equal(await mapNeedsRepairs(), false);
+  assert.deepEqual(await mapSummary(), {
+    property: { name: 'Apartament Central', address: 'Strada Exemplu 10', property_type: 'Apartament', surface_area: '84.25' },
+    latestOpenRepair: null, condition: 'uninspected', lastInspectionDate: null,
+  });
+  assert.equal((await request({ path: 'map-summary', propertyId: randomUUID() })).status, 404);
   for (const actor of [null, 'temporary', 'disabled']) {
     assert.equal((await request({ actor })).status, actor ? 403 : 401);
     assert.equal((await create(valid, { actor })).status, actor ? 403 : 401);
@@ -110,6 +121,7 @@ test('repair reporting is atomic with inspection registration and tracking stays
   assert.equal(resolved.actual_cost, '876.50');
   assert.ok(resolved.resolved_at);
   assert.equal(await mapNeedsRepairs(), false);
+  assert.equal((await mapSummary()).latestOpenRepair, null);
   assert.equal((await update(inProgress, { status: 'pending' })).status, 409);
   const reopened = (await (await update(resolved, { status: 'pending', actual_cost: null })).json()).repair;
   assert.equal(reopened.resolved_at, null);
@@ -146,4 +158,15 @@ test('repair reporting is atomic with inspection registration and tracking stays
   assert.equal(second.repairs.length, 2);
   assert.equal(second.hasMore, false);
   assert.equal(new Set([...first.repairs, ...second.repairs].map(row => row.id)).size, 22);
+
+  await f.as('owner', `insert into public.inspections (id,property_id,inspector_id,inspection_date,technical_condition)
+    select gen_random_uuid(),$1,$2,$3,'good' from generate_series(1,21)`, [f.propertyId, f.actors.inspector, await f.shiftDate(1)]);
+  for (const actor of ['admin', 'inspector']) {
+    const summary = await mapSummary(actor);
+    assert.equal(summary.condition, 'poor');
+    assert.equal(summary.lastInspectionDate, f.asOfDate);
+    assert.deepEqual(summary.latestOpenRepair, {
+      title: 'Infiltrație', status: 'pending', priority: 'high', created_at: repair.created_at,
+    });
+  }
 });

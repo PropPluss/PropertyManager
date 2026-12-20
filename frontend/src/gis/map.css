@@ -36,6 +36,94 @@
   max-width: min(390px, calc(100% - 64px));
 }
 
+.gis-overlay-with-filters {
+  max-width: min(390px, calc(100% - 180px));
+}
+
+.gis-filters {
+  position: absolute;
+  z-index: 3;
+  inset: 12px 12px auto 56px;
+  color: #234a3b;
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.gis-filters > summary,
+.gis-filter-fields {
+  border: 1px solid #dce3d8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 8px #203d351a;
+  pointer-events: auto;
+}
+
+.gis-filters > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: max-content;
+  min-height: 36px;
+  padding: 5px 9px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.gis-filters > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gis-filters > summary::after {
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  content: '';
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.gis-filters[open] > summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.gis-filter-fields {
+  display: grid;
+  gap: 8px;
+  width: min(232px, 100%);
+  min-inline-size: 0;
+  margin: 6px 0 0;
+  padding: 10px;
+}
+
+.gis-filter-fields label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.gis-filter-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid #cdd9ce;
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.gis-filter-fields p {
+  margin: 0;
+}
+
+.gis-filter-fields .text-button {
+  justify-self: start;
+  min-height: 32px;
+}
+
 .gis-heading {
   display: flex;
   flex-wrap: wrap;
@@ -91,4 +179,52 @@
   border-radius: 8px;
   background: #fff;
   font-size: 13px;
+}
+
+.gis-property-summary {
+  overflow-wrap: anywhere;
+}
+
+.gis-property-summary h3,
+.gis-property-summary h4,
+.gis-property-summary p {
+  margin: 0 0 6px;
+}
+
+.gis-property-summary dl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 6px 0 0;
+}
+
+.gis-property-summary dt {
+  font-weight: 600;
+}
+
+.gis-property-summary dd {
+  margin: 0;
+}
+
+.gis-property-summary section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #dce3d8;
+}
+
+@media (max-width: 560px) {
+  .gis-overlay-with-filters .gis-heading {
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .gis-overlay-with-filters .gis-legend {
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .gis-overlay-with-filters .gis-legend li {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
 }

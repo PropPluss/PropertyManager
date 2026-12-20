@@ -1,17 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import esriConfig from '@arcgis/core/config.js'
 import Basemap from '@arcgis/core/Basemap.js'
 import Map from '@arcgis/core/Map.js'
+import { watch } from '@arcgis/core/core/reactiveUtils.js'
 import Extent from '@arcgis/core/geometry/Extent.js'
 import GeoJSONLayer from '@arcgis/core/layers/GeoJSONLayer.js'
 import MapView from '@arcgis/core/views/MapView.js'
 import '@arcgis/core/assets/esri/themes/light/main.css'
 import { bindAdministrativeNavigation } from './administrative-navigation.js'
 import { countyGeoJson, uatGeoJson } from './boundary-assets.js'
+import { MapFilters } from './MapFilters.jsx'
 import { bindPropertyMarkers, repairMarkerColor } from './property-markers.js'
+import { PropertyPopup } from './PropertyPopup.jsx'
 import './map.css'
 
 const apiKey = import.meta.env.VITE_ARCGIS_API_KEY?.trim()
+const defaultFilters = { condition: '', propertyType: '', repairs: '' }
 const romaniaExtent = new Extent({
   xmin: 19.7,
   ymin: 43.2,
@@ -75,11 +80,16 @@ function BoundaryLabel({ name, x, y, width, height }) {
 
 export default function MapPage() {
   const containerRef = useRef(null)
+  const propertyMarkersRef = useRef(null)
+  const filtersRef = useRef(defaultFilters)
   const [attempt, setAttempt] = useState(0)
   const [mapStatus, setMapStatus] = useState('loading')
   const [propertyError, setPropertyError] = useState(false)
   const [showMunicipalities, setShowMunicipalities] = useState(false)
   const [hoveredBoundary, setHoveredBoundary] = useState(null)
+  const [propertyPopup, setPropertyPopup] = useState(null)
+  const [filters, setFilters] = useState(defaultFilters)
+  const [filterOptions, setFilterOptions] = useState(null)
 
   useEffect(() => {
     if (!apiKey) return
@@ -87,8 +97,36 @@ export default function MapPage() {
     let active = true
     let view
     let removeNavigation
+    let popupWatch
+    let popupContent
     let propertyMarkers
     let sources = []
+
+    function clearPropertyPopup() {
+      if (!popupContent) return
+
+      popupContent = null
+      setPropertyPopup(null)
+      view.closePopup()
+    }
+
+    function selectProperty(pin) {
+      if (!pin) {
+        clearPropertyPopup()
+        return
+      }
+
+      const propertyId = pin.attributes.propertyId
+      const content = document.createElement('div')
+      popupContent = content
+      setPropertyPopup({ propertyId, content })
+      view.openPopup({ location: pin.geometry, title: 'Proprietate', content }).catch(error => {
+        if (!active || popupContent !== content) return
+
+        clearPropertyPopup()
+        if (error?.name !== 'AbortError') console.error('Property popup failed to open.', error)
+      })
+    }
 
     async function initializeMap() {
       esriConfig.apiKey = apiKey
@@ -121,6 +159,8 @@ export default function MapPage() {
         spatialReference: { wkid: 3857 },
         extent: romaniaExtent,
         constraints: { snapToZoom: false },
+        popupEnabled: false,
+        popup: { visibleElements: { actionBar: false } },
       })
       await view.when()
       if (!active) return
@@ -149,11 +189,24 @@ export default function MapPage() {
       ])
       if (!active) return
 
+      popupWatch = watch(() => view.popup?.visible, (visible, wasVisible) => {
+        if (!visible && wasVisible && active) {
+          popupContent = null
+          setPropertyPopup(null)
+        }
+      })
       propertyMarkers = bindPropertyMarkers(view.map, {
         countyLayer,
         municipalityLayer,
-        onError: () => setPropertyError(true),
+        initialFilters: filtersRef.current,
+        onGraphicsReset: clearPropertyPopup,
+        onReady: setFilterOptions,
+        onError: () => {
+          setFilterOptions(current => current ?? { filtersAvailable: false, propertyTypes: [] })
+          setPropertyError(true)
+        },
       })
+      propertyMarkersRef.current = propertyMarkers
       removeNavigation = bindAdministrativeNavigation(view, {
         countyView,
         municipalityView,
@@ -161,6 +214,7 @@ export default function MapPage() {
         detailScale,
         onDetailChange: setShowMunicipalities,
         onHover: setHoveredBoundary,
+        onPropertySelect: selectProperty,
       })
       setMapStatus(unavailable.length ? `Încărcare nereușită pentru ${unavailable.join(', ')}.` : 'ready')
     }
@@ -175,6 +229,8 @@ export default function MapPage() {
       active = false
       window.cancelAnimationFrame(frame)
       removeNavigation?.()
+      popupWatch?.remove()
+      propertyMarkersRef.current = null
       propertyMarkers?.destroy()
       if (view) {
         view.destroy()
@@ -187,17 +243,26 @@ export default function MapPage() {
     }
   }, [attempt])
 
+  function changeFilters(nextFilters) {
+    filtersRef.current = nextFilters
+    setFilters(nextFilters)
+    propertyMarkersRef.current?.setFilters(nextFilters)
+  }
+
   function retryMap() {
     setMapStatus('loading')
     setPropertyError(false)
     setShowMunicipalities(false)
     setHoveredBoundary(null)
+    setPropertyPopup(null)
+    setFilterOptions(null)
     setAttempt(value => value + 1)
   }
 
   return (
     <section className="gis-page" aria-labelledby="gis-title">
-      <div className="gis-overlay">
+      {apiKey && <MapFilters values={filters} options={filterOptions} onChange={changeFilters} onReset={() => changeFilters(defaultFilters)} />}
+      <div className={apiKey ? 'gis-overlay gis-overlay-with-filters' : 'gis-overlay'}>
         <header className="gis-heading">
           <h1 id="gis-title">Hartă</h1>
           {apiKey && (
@@ -231,6 +296,7 @@ export default function MapPage() {
       </div>
       {apiKey && <div className="gis-map" ref={containerRef} aria-label="Harta administrativă a României" />}
       {hoveredBoundary?.name && <BoundaryLabel {...hoveredBoundary} />}
+      {propertyPopup && createPortal(<PropertyPopup propertyId={propertyPopup.propertyId} />, propertyPopup.content)}
     </section>
   )
 }

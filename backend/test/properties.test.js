@@ -190,7 +190,7 @@ test('property CRUD and validation use the authenticated data boundary', async t
     const expected = [];
     for (let index = 0; index < 501; index++) {
       const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
-      const location = { county_code: '127', uat_code: '54975', latitude: 46 + index / 1000, longitude: 23.58 };
+      const location = { id, county_code: '127', uat_code: '54975', latitude: 46 + index / 1000, longitude: 23.58 };
       state.rows.set(id, { ...validProperty(location), id });
       expected.push(location);
     }
@@ -200,13 +200,12 @@ test('property CRUD and validation use the authenticated data boundary', async t
       const response = await request('/map', { role });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('Cache-Control'), 'no-store');
-      assert.deepEqual(await response.json(), { locations: expected });
+      assert.deepEqual(await response.json(), { locations: expected, filtersAvailable: false });
     }
     assert.equal((await request('/map', { role: 'temporary' })).status, 403);
     assert.equal((await request('/map', { role: null })).status, 401);
     assert.deepEqual(state.requests.slice(firstRequest).map(row => row.token), [
-      'Bearer admin-token', 'Bearer admin-token', 'Bearer admin-token', 'Bearer admin-token',
-      'Bearer inspector-token', 'Bearer inspector-token', 'Bearer inspector-token', 'Bearer inspector-token',
+      ...Array(5).fill('Bearer admin-token'), ...Array(5).fill('Bearer inspector-token'),
     ]);
   });
 });

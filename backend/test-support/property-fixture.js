@@ -35,7 +35,7 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
       if (table === 'property_portfolio') {
         return Response.json({ code: 'PGRST202', message: 'Dashboard is not installed in the legacy property fixture.' }, { status: 404 });
       }
-      if (table === 'property_map_locations') {
+      if (['property_map_locations', 'property_map_filter_locations'].includes(table)) {
         return Response.json({ code: 'PGRST202', message: 'Repair markers are not installed in the legacy property fixture.' }, { status: 404 });
       }
       if (table === 'delete_property_with_history') {

@@ -8,6 +8,7 @@ const EDITABLE_FIELDS = ['technical_condition', 'observations'];
 const CREATE_FIELDS = ['inspection_date', ...EDITABLE_FIELDS, 'repair'];
 const TECHNICAL_CONDITIONS = ['good', 'fair', 'poor'];
 const PAGE_SIZE = 20;
+const inspectionDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Bucharest' });
 
 function validateInspection(body, updating = false) {
   const allowedFields = updating ? EDITABLE_FIELDS : CREATE_FIELDS;
@@ -114,6 +115,21 @@ function createInspectionService({ createDataClient }) {
     return { inspections, page: Number(page), hasMore: result.data.length > PAGE_SIZE };
   }
 
+  async function latestCondition(auth, propertyId) {
+    const today = inspectionDate.format(new Date());
+    // History includes inspections by other inspectors and is ordered newest first.
+    for (let page = 1; ; page += 1) {
+      const { inspections, hasMore } = await list(auth, propertyId, page);
+      const inspection = inspections.find(row => row.inspection_date && row.inspection_date <= today);
+      if (inspection) {
+        const condition = TECHNICAL_CONDITIONS.includes(inspection.technical_condition)
+          ? inspection.technical_condition : 'unknown';
+        return { condition, lastInspectionDate: inspection.inspection_date };
+      }
+      if (!hasMore) return { condition: 'uninspected', lastInspectionDate: null };
+    }
+  }
+
   async function update(auth, propertyId, inspectionId, body, versionHeader) {
     validatePropertyId(propertyId);
     if (!isUuid(inspectionId)) throw new ApiError(400, 'INVALID_INSPECTION_ID', 'Identificatorul inspecției nu este valid.');
@@ -145,7 +161,7 @@ function createInspectionService({ createDataClient }) {
     throw new ApiError(409, 'INSPECTION_MODIFIED', 'Inspecția a fost modificată. Revino la istoric și deschide din nou inspecția.');
   }
 
-  return { create, list, update };
+  return { create, list, latestCondition, update };
 }
 
 module.exports = { createInspectionService };

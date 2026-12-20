@@ -7,6 +7,7 @@ export function bindAdministrativeNavigation(view, {
   detailScale,
   onDetailChange,
   onHover,
+  onPropertySelect,
 }) {
   let active = true
   let selecting = false
@@ -130,16 +131,16 @@ export function bindAdministrativeNavigation(view, {
     clearHover()
   }
 
-  async function boundaryAt(event, layerView) {
+  async function mapHitAt(event, layerView) {
     const { results } = await view.hitTest(event, { include: [layerView.layer, propertyMarkers.layer] })
     const marker = results.find(result => result.type === 'graphic' && result.layer === propertyMarkers.layer)?.graphic
     const boundary = results.find(result => result.type === 'graphic' && result.layer === layerView.layer)?.graphic
     const markerBoundary = marker && propertyMarkers.boundaryFor(marker)
-    if (marker && !markerBoundary && event.type === 'click') return null
-
     const feature = markerBoundary ?? boundary
-    if (layerView === municipalityView && feature?.attributes.countyCode !== countyCode) return null
-    return feature
+    return {
+      pin: isMunicipalityFocused() && marker?.attributes?.propertyId ? marker : null,
+      feature: layerView === municipalityView && feature?.attributes.countyCode !== countyCode ? null : feature,
+    }
   }
 
   function showHover(event, layerView, feature) {
@@ -188,10 +189,10 @@ export function bindAdministrativeNavigation(view, {
     const revision = hoverRevision
     hoverInProgress = true
     try {
-      const feature = await boundaryAt(event, layerView).catch(() => null)
+      const hit = await mapHitAt(event, layerView).catch(() => null)
       if (revision !== hoverRevision || !canHover() || layerView !== activeLayerView()) return
 
-      showHover(event, layerView, feature)
+      showHover(event, layerView, hit?.feature)
     } finally {
       hoverInProgress = false
       // Process the latest position after a slow hit test instead of queueing every move.
@@ -206,9 +207,14 @@ export function bindAdministrativeNavigation(view, {
     selecting = true
     cancelHover()
     try {
-      const feature = await boundaryAt(event, layerView)
+      const { feature, pin } = await mapHitAt(event, layerView)
+      if (!active || layerView !== activeLayerView()) return
+
+      onPropertySelect(pin)
+      if (pin) return
+
       const extent = feature?.geometry?.extent
-      if (!active || !extent || layerView !== activeLayerView()) return
+      if (!extent) return
 
       if (layerView === countyView && Number.isInteger(feature.attributes.countyCode)) {
         countyCode = feature.attributes.countyCode

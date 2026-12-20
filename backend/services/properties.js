@@ -133,8 +133,8 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     return createDataClient(auth.accessToken);
   }
 
-  async function read(db, id) {
-    const { data } = databaseResult(await db.from('properties').select(PROPERTY_COLUMNS).eq('id', id).maybeSingle().retry(false));
+  async function read(db, id, columns = PROPERTY_COLUMNS) {
+    const { data } = databaseResult(await db.from('properties').select(columns).eq('id', id).maybeSingle().retry(false));
     if (!data) throw new ApiError(404, 'PROPERTY_NOT_FOUND', 'Proprietatea nu a fost găsită.');
     return data;
   }
@@ -165,35 +165,71 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     return { properties: data.slice(0, 20), page: Number(page), hasMore: data.length > 20, portfolioAvailable: false };
   }
 
-  async function listMapLocations(auth) {
-    const db = client(auth);
+  async function readMapLocations(db, rpcName) {
     const locations = [];
     let after = null;
-    let repairMarkersAvailable = true;
     for (;;) {
       let result;
-      if (repairMarkersAvailable) {
-        result = await db.rpc('property_map_locations', { p_after: after }).retry(false);
-        if (after === null && ['PGRST202', '42883'].includes(result.error?.code)) repairMarkersAvailable = false;
-      }
-      if (!repairMarkersAvailable) {
+      if (rpcName) {
+        result = await db.rpc(rpcName, { p_after: after }).retry(false);
+        if (after === null && ['PGRST202', '42883'].includes(result.error?.code)) return null;
+      } else {
         const query = db.from('properties').select('id,county_code,uat_code,latitude,longitude').order('id').limit(500);
         if (after) query.gt('id', after);
         result = await query.retry(false);
       }
       const { data } = databaseResult(result);
-      if (data.length === 0) return { locations };
+      if (data.length === 0) return locations;
 
       after = data.at(-1).id;
-      for (const { county_code, uat_code, latitude, longitude, needs_repairs } of data) {
-        locations.push({ county_code, uat_code, latitude, longitude, needs_repairs });
+      for (const { id, county_code, uat_code, latitude, longitude, needs_repairs, property_type, technical_condition } of data) {
+        locations.push({ id, county_code, uat_code, latitude, longitude, needs_repairs, property_type, technical_condition });
       }
     }
+  }
+
+  async function listMapLocations(auth) {
+    const db = client(auth);
+    const enriched = await readMapLocations(db, 'property_map_filter_locations');
+    if (enriched) return { locations: enriched, filtersAvailable: true };
+
+    const locations = await readMapLocations(db, 'property_map_locations');
+    if (!locations) return { locations: await readMapLocations(db), filtersAvailable: false };
+
+    // Deployments with the existing portfolio and repair functions can already
+    // filter. The map RPC supplies the same fields in one pass once installed.
+    const metadata = new Map();
+    const remaining = new Set(locations.map(location => location.id));
+    for (let page = 1; remaining.size; page += 1) {
+      const data = await list(auth, page);
+      if (!data.portfolioAvailable || data.page !== page) break;
+      for (const { id, property_type, technicalCondition } of data.properties) {
+        if (remaining.delete(id)) metadata.set(id, { property_type, technical_condition: technicalCondition });
+      }
+      if (!data.hasMore) break;
+    }
+
+    return {
+      locations: locations.map(location => ({ ...location, ...metadata.get(location.id) })),
+      filtersAvailable: remaining.size === 0,
+    };
   }
 
   async function get(auth, id) {
     validateId(id);
     return { property: await read(client(auth), id) };
+  }
+
+  async function getMapSummary(auth, id) {
+    validateId(id);
+    const db = client(auth);
+    const [property, repairResult] = await Promise.all([
+      read(db, id, 'name,address,property_type,surface_area::text'),
+      db.from('repairs').select('title,status,priority,created_at').eq('property_id', id)
+        .in('status', ['pending', 'in_progress']).order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false }).limit(1).maybeSingle().retry(false),
+    ]);
+    return { property, latestOpenRepair: databaseResult(repairResult).data };
   }
 
   async function create(auth, body) {
@@ -242,7 +278,7 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
     }
   }
 
-  return { list, listMapLocations, get, create, update, remove };
+  return { list, listMapLocations, get, getMapSummary, create, update, remove };
 }
 
 module.exports = { createPropertyService, PROPERTY_COLUMNS };
