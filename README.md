@@ -10,3 +10,5 @@ Aplicatie web care permite gestionarea proprietatilor si administrarea acestora.
 - [Matricea cerințelor și permisiunilor](docs/TEST_MATRIX.md)
 
 Aplică [021_repairs_with_inspections.sql](backend/sql/021_repairs_with_inspections.sql) în Supabase după `020_repair_management.sql`, înainte de a publica aplicația actualizată. La aplicare, fiecare reparație trebuie să aibă o inspecție asociată aceleiași proprietăți. Inspectorul poate semnala opțional o reparație din formularul **Adaugă inspecție**, iar cele două înregistrări se salvează în aceeași tranzacție.
+
+Aplică [022_property_deletion.sql](backend/sql/022_property_deletion.sql) după `021_repairs_with_inspections.sql` pentru ștergerea proprietăților. În backend, `PROPERTY_DELETE_ENABLED=true` activează operația. După confirmare, administratorul șterge definitiv proprietatea și toate chiriile, inspecțiile și reparațiile asociate în aceeași tranzacție.

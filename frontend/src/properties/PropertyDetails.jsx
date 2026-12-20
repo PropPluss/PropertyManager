@@ -120,7 +120,7 @@ export function PropertyDetails({ id, role, message, onBack, onEdit, onDeleted, 
                 <section className="confirmation-panel" aria-labelledby="delete-property-title">
                   <h2 id="delete-property-title">Ștergi această proprietate?</h2>
                   <p>{current.property.name} · {current.property.address}</p>
-                  <p>Ștergerea este definitivă și este permisă doar dacă nu există inspecții, reparații sau chirii asociate.</p>
+                  <p>Vor fi șterse definitiv proprietatea și toate chiriile, inspecțiile și reparațiile asociate.</p>
                   {error && <p className="error-message" role="alert">{error.message}</p>}
                   {error?.code === 'PROPERTY_MODIFIED' && <button className="secondary-button" onClick={reload}>Reîncarcă datele</button>}
                   <div className="form-actions">

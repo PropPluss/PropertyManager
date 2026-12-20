@@ -61,7 +61,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
   }
   await db.query(`insert into public.properties (id,name,address,county_code,uat_code,latitude,longitude,property_type,surface_area)
     values ($1,'Apartament Central','Strada Exemplu 10','12','54975',46.77,23.59,'Apartament',84.25)`, [PROPERTY_ID]);
-  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql', '021_repairs_with_inspections.sql']) {
+  for (const file of ['008_property_access.sql', '017_inspection_registration.sql', '018_inspection_edit_and_history.sql', '009_rent_management.sql', '010_property_dashboard.sql', '020_repair_management.sql', '021_repairs_with_inspections.sql', '022_property_deletion.sql']) {
     await db.exec(await fs.readFile(path.join(__dirname, '../sql', file), 'utf8'));
   }
 
@@ -119,12 +119,19 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
               [body.p_after]],
             update_property_repair: ['select public.update_property_repair($1,$2,$3,$4,$5,$6) as result',
               [body.p_property_id, body.p_repair_id, body.p_version, body.p_status, body.p_actual_cost, body.p_set_cost]],
+            delete_property_with_history: ['select public.delete_property_with_history($1,$2) as result',
+              [body.p_property_id, body.p_version]],
           };
           if (!functions[name]) throw new Error('Unsupported fixture function');
           if (name === 'record_property_rent' && control.holdNextWrite) {
             const hold = control.holdNextWrite;
             control.holdNextWrite = null;
             await hold;
+          }
+          if (name === 'delete_property_with_history' && control.beforePropertyDelete) {
+            const hook = control.beforePropertyDelete;
+            control.beforePropertyDelete = null;
+            await hook();
           }
           const result = await as(actor, ...functions[name]);
           if (['record_property_rent', 'register_property_inspection', 'update_property_repair'].includes(name) && control.afterCommitFailure) {
@@ -166,14 +173,6 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
             ? `insert into public."${name}" (${fields.map(field => `"${field}"`).join(',')}) values (${values.join(',')}) returning ${columns}`
             : `update public."${name}" set ${fields.map((field,i) => `"${field}"=${values[i]}`).join(',')}${where} returning ${columns}`;
         }
-        else if (method === 'DELETE' && name === 'properties') {
-          if (control.beforePropertyDelete) {
-            const hook = control.beforePropertyDelete;
-            control.beforePropertyDelete = null;
-            await hook();
-          }
-          query = `delete from public.properties${where} returning ${columns}`;
-        }
         else if (method === 'GET') {
           const order = (url.searchParams.get('order') || 'id.asc').split(',').map(term => {
             const [field, direction] = term.split('.');
@@ -192,7 +191,7 @@ async function createRentFixture({ resolveToken = token => token, accountManagem
       } catch (error) {
         if (!error.code) throw error;
         return Response.json({ code: error.code, message: error.message }, {
-          status: error.code === '42501' ? 403 : ['23503','23505'].includes(error.code) ? 409 : error.code === 'P0002' ? 404 : 400,
+          status: error.code === '42501' ? 403 : ['23503','23505','40001'].includes(error.code) ? 409 : error.code === 'P0002' ? 404 : 400,
         });
       }
     },

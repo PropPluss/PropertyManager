@@ -44,9 +44,25 @@ test('RENT-UI-03: an uncertain committed save retries the same key without dupli
   await expect(app.currentRent()).toContainText('123,45 EUR');
   expect(await app.rentCount()).toBe(1);
   expect(app.state.requests.filter(r=>r.name==='record_property_rent').at(-1).body.p_request_id).toBe(key);
+
+  const { propertyId, asOfDate } = app.state;
+  await app.state.as('inspector', "select public.register_property_inspection($1,gen_random_uuid(),$2,'poor',null,$3)", [
+    propertyId, asOfDate, { title: 'Reparație de test', description: 'Descriere', priority: 'medium' },
+  ]);
+  await page.getByRole('button',{name:'Șterge proprietatea',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Ștergi această proprietate?'}))
+    .toContainText('toate chiriile, inspecțiile și reparațiile asociate');
+  await page.getByRole('button',{name:'Anulează',exact:true}).click();
+  expect(app.state.requests.filter(r=>r.name==='delete_property_with_history')).toHaveLength(0);
+  expect(await app.rentCount()).toBe(1);
+
   await page.getByRole('button',{name:'Șterge proprietatea',exact:true}).click();
   await page.getByRole('button',{name:'Confirmă ștergerea',exact:true}).click();
-  await expect(page.getByRole('alert')).toContainText('nu poate fi ștearsă');
+  await app.total(0);
+  await expect(page.locator('.portfolio-rent-card')).not.toContainText('123,45 EUR');
+  expect(await app.rentCount()).toBe(0);
+  expect((await app.state.as('owner','select id from public.inspections')).rows).toHaveLength(0);
+  expect((await app.state.as('owner','select id from public.repairs')).rows).toHaveLength(0);
 });
 
 test('RENT-UI-04: history pagination is independent of current rent and inspection pagination', async ({app,page})=>{

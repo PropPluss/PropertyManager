@@ -21,7 +21,7 @@ Scop: autentificare, permisiuni și administrarea proprietăților, inclusiv int
 | PERM-08 | Funcțiile private și `auth.users` nu sunt accesibile aplicației; RPC-urile au EXECUTE restrâns, rol verificat și search_path gol | `permissions.test.js`, `rents.test.js`, `portfolio.test.js` |
 | PROPERTY-01 | CRUD, validare, UUID, coordonate, date calendaristice, zecimale exacte și proiecție minimă a locațiilor | `properties.test.js`; `permissions.test.js` PERM-04; PROPERTY-UI-01 |
 | PROPERTY-02 | If-Match previne pierderea actualizărilor; formularul păstrează draftul și permite reîncărcarea | `properties.test.js`, `permissions.test.js`; PROPERTY-UI-02 |
-| DATA-01 | Istoricul blochează ștergerea, inclusiv dacă apare după verificarea preliminară | `permissions.test.js` DATA-01 pentru rents/inspections/repairs — FK real; `rents.test.js`; RENT-UI-03 |
+| DATA-01 | Administratorul șterge proprietatea și toate chiriile, inspecțiile și reparațiile ei într-o tranzacție. O versiune depășită sau o eroare păstrează proprietatea și istoricul | `permissions.test.js` DATA-01 cu FK reale, `rents.test.js` și RENT-UI-03 |
 | RENT-01 | Istoric append-only, aplicabilitate azi/viitor/trecut, corecții pe aceeași dată și zero distinct de lipsă | `rents.test.js`; RENT-UI-01 |
 | RENT-02 | Zecimale foarte mari, monede, precizie, validare și conflictul cu o constrângere existentă | `rents.test.js`; RENT-UI-02/05 |
 | RENT-03 | Retrimiterea aceleiași chei nu dublează rânduri; salvarea neconfirmată îngheață draftul și permite reîncercarea explicită | `rents.test.js`; RENT-UI-02/03 |
@@ -41,7 +41,7 @@ Fișierele backend din tabel sunt în `backend/test/`; fișierele browser sunt �
 | Operație | Administrator | Inspector | Parolă temporară | Dezactivat / anonim |
 | --- | --- | --- | --- | --- |
 | Proprietăți: listă/detalii/locații/sinteză nefinanciară | Da | Da | Nu | Nu |
-| Proprietăți: creare/editare/ștergere | Da, cu versiune și fără istoric la ștergere | Nu | Nu | Nu |
+| Proprietăți: creare/editare/ștergere | Da. Editarea și ștergerea cer versiunea curentă. Ștergerea elimină și istoricul asociat. | Nu | Nu | Nu |
 | Inspectori: creare/editare/dezactivare/resetare | Da | Nu | Nu | Nu |
 | Chirii: citire/înregistrare/totaluri | Da | Nu | Nu | Nu |
 | Istoric inspecții al proprietății | Da | Da, prin proiecția autorizată | Nu | Nu |
@@ -54,6 +54,6 @@ Prețul de achiziție își păstrează vizibilitatea existentă. Restricția fi
 
 - PostgreSQL local execută SQL-ul real, cu RLS și FK, prin PGlite. Nu reproduce serverul Supabase/PostgREST, rețeaua sau autentificarea reală. Adapterul testează doar operațiile necesare serviciilor.
 - Testele JWT verifică semnături reale cu chei de test. Testele browser înlocuiesc Supabase Auth cu un provider controlat; ele nu pretind verificarea criptografică a tokenului de browser sau livrarea emailurilor.
-- PGlite serializează conexiunea. DATA-01 introduce determinist un rând între precheck și DELETE; verifică FK și răspunsul API, fără a pretinde stres pe conexiuni PostgreSQL multiple. Contenția reală rămâne o verificare de staging în T26.
+- PGlite serializează conexiunea. DATA-01 verifică ștergerea întregului istoric, inclusiv înregistrările adăugate imediat înainte de tranzacție, și revenirea integrală când o cheie străină împiedică ștergerea. Contenția între conexiuni PostgreSQL rămâne o verificare de staging în T26.
 - Geometria, performanța hover și integrarea reală ArcGIS nu fac parte din această suită. Catalogul GeoJSON local este reutilizat în formulare/filtre; cererile externe neprevăzute fac testul să eșueze.
 - Scripturile aplicate în fixture și trecerea testelor nu sunt dovada politicilor aplicate pe Supabase. Acceptarea live și verificările de după integrarea colegilor sunt înregistrate separat.

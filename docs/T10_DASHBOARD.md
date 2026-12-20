@@ -34,7 +34,7 @@ Noile câmpuri de chirii sunt omise pentru inspector în SQL și în API. Vizibi
 2. Introdu un fragment de nume/adresă și apasă **Aplică filtrele**. Selectează un județ și un UAT, apoi aplică din nou. Lista, indicatorii și distribuțiile trebuie să descrie aceeași selecție. Schimbarea județului golește selecția UAT.
 3. Selectează un tip și ordinea **Nume (A–Z)**. Dacă ai mai multe pagini, treci la pagina următoare → **Vezi detalii** → **Înapoi la proprietăți**. Filtrele și pagina trebuie păstrate. **Resetează filtrele** revine la întregul portofoliu, pagina 1.
 4. Din detaliile unei proprietăți, înregistrează o chirie curentă și revino. Rândul și totalul în moneda respectivă se actualizează. O chirie cu dată viitoare nu schimbă totalul curent.
-5. Editează datele unei proprietăți și revino în listă. Verifică indicatorul corespunzător; dacă proprietatea nu mai corespunde filtrelor, ea dispare din selecție. Ștergerea ultimei proprietăți de pe ultima pagină revine automat la o pagină existentă. Protecția ștergerii proprietăților cu istoric rămâne activă.
+5. Editează datele unei proprietăți și revino în listă. Dacă proprietatea nu mai corespunde filtrelor, ea dispare din selecție. După ștergerea unei proprietăți, indicatorii se recalculează pe baza proprietăților rămase, iar lista revine la o pagină existentă dacă pagina curentă s-a golit.
 6. Ca inspector, deschide **Proprietăți**: indicatorii generali și stările tehnice sunt vizibile, chiriile sunt absente. Din detalii poți continua fluxul existent de inspecții; o inspecție aplicabilă salvată se reflectă la revenirea în listă.
 7. Verifică un rezultat gol și butonul de resetare. Pe telefon, cardurile și filtrele se așază vertical, iar proprietățile folosesc prezentarea adaptată ecranului.
 

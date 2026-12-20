@@ -109,22 +109,54 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
     await f.as('owner',`update auth.users set raw_app_meta_data='{"role":"inspector","must_change_password":true}' where id=$1`,[f.actors.temporary]);
   });
 
-  for(const history of ['rents','inspections','repairs']) await t.test(`DATA-01 ${history}: actual FK blocks a history row added after the API precheck`,async()=>{
-    const p=await create();
-    f.control.beforePropertyDelete=async()=>{
-      if(history==='rents') await f.as('owner',"insert into public.rents(property_id,amount,currency,effective_from) values ($1,1,'RON',$2)",[p.id,f.asOfDate]);
-      if(history==='inspections' || history==='repairs') {
-        const inspectionId = randomUUID();
-        await f.as('owner','insert into public.inspections(id,property_id,inspector_id,inspection_date) values ($1,$2,$3,$4)',[inspectionId,p.id,f.actors.inspector,f.asOfDate]);
-        if(history==='repairs') await f.as('owner',"insert into public.repairs (id,property_id,inspection_id,title,description,status,priority) values ($1,$2,$3,'Test','Description','pending','low')",[randomUUID(),p.id,inspectionId]);
-      }
-    };
-    const response=await request(`/properties/${p.id}`,{method:'DELETE',headers:{'If-Match':`"${p.updated_at}"`}});
-    assert.equal(response.status,409); assert.equal((await response.json()).error.code,'PROPERTY_HAS_HISTORY');
-    assert.equal((await f.as('owner','select id from public.properties where id=$1',[p.id])).rows.length,1);
-    await f.as('owner',`delete from public.${history} where property_id=$1`,[p.id]);
-    if(history==='repairs') await f.as('owner','delete from public.inspections where property_id=$1',[p.id]);
-    await f.as('owner','delete from public.properties where id=$1',[p.id]);
+  await t.test('DATA-01: property deletion removes its entire history, rolls back on failure, and requires admin access', async () => {
+    const target = await create();
+    const other = await create();
+    const insertRent = "insert into public.rents(property_id,amount,currency,effective_from) values ($1,1,'RON',$2)";
+    async function addHistory(id) {
+      await f.as('owner', insertRent, [id, f.asOfDate]);
+      await f.as('inspector', "select public.register_property_inspection($1,$2,$3,'poor',null,$4)", [
+        id, randomUUID(), f.asOfDate, { title: 'Test', description: 'Description', priority: 'low' },
+      ]);
+    }
+    async function counts(id) {
+      const { rows } = await f.as('owner', `select
+        (select count(*)::int from public.properties where id=$1) as properties,
+        (select count(*)::int from public.rents where property_id=$1) as rents,
+        (select count(*)::int from public.inspections where property_id=$1) as inspections,
+        (select count(*)::int from public.repairs where property_id=$1) as repairs`, [id]);
+      return rows[0];
+    }
+    const remove = (record, version = record.updated_at) => request(`/properties/${record.id}`, {
+      method: 'DELETE', headers: { 'If-Match': `"${version}"` },
+    });
+    const full = { properties: 1, rents: 1, inspections: 1, repairs: 1 };
+    await addHistory(target.id);
+    await addHistory(other.id);
+    for (const actor of ['inspector', 'temporary', 'disabled', 'anon']) {
+      await assert.rejects(f.as(actor, 'select public.delete_property_with_history($1,$2)',
+        [target.id, target.updated_at]), { code: '42501' });
+    }
+    const stale = await remove(target, '2020-01-01T00:00:00');
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).error.code, 'PROPERTY_MODIFIED');
+    assert.deepEqual(await counts(target.id), full);
+
+    await f.as('owner', 'create table public.test_property_reference (property_id uuid references public.properties(id))');
+    await f.as('owner', 'insert into public.test_property_reference values ($1)', [target.id]);
+    const blocked = await remove(target);
+    assert.equal(blocked.status, 409);
+    assert.equal((await blocked.json()).error.code, 'PROPERTY_IN_USE');
+    assert.deepEqual(await counts(target.id), full);
+    await f.as('owner', 'drop table public.test_property_reference');
+
+    f.control.beforePropertyDelete = () => addHistory(target.id);
+    assert.equal((await remove(target)).status, 204);
+    assert.deepEqual(await counts(target.id), { properties: 0, rents: 0, inspections: 0, repairs: 0 });
+    assert.deepEqual(await counts(other.id), full);
+    assert.equal((await remove(target)).status, 404);
+    await assert.rejects(f.as('owner', insertRent, [target.id, f.asOfDate]), { code: '23503' });
+    assert.equal((await remove(other)).status, 204);
   });
 
   await t.test('PORTFOLIO-DB-01: inspection date/timestamp/ID ties and future exclusions are deterministic',async()=>{
@@ -148,8 +180,8 @@ test('T23 permission matrix uses actual PostgreSQL policies and application rout
       await assert.rejects(f.as('anon',sql,sql.includes('$1')?[f.propertyId]:[]),{code:'42501'});
     }
     const functions=(await f.as('owner',`select proname,prosecdef,proconfig from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-      where n.nspname='public' and proname in ('property_portfolio','property_rent_history','record_property_rent','property_inspection_history')`)).rows;
-    assert.equal(functions.length,4);
+      where n.nspname='public' and proname in ('property_portfolio','property_rent_history','record_property_rent','property_inspection_history','delete_property_with_history')`)).rows;
+    assert.equal(functions.length,5);
     for(const fn of functions) {
       assert.equal(fn.prosecdef,true,fn.proname);
       assert.ok(fn.proconfig.some(value=>value==='search_path=""'),fn.proname);

@@ -136,27 +136,24 @@ test('property CRUD and validation use the authenticated data boundary', async t
     property = state.rows.get(property.id);
   });
 
-  for (const table of ['inspections', 'repairs', 'rents']) {
-    await t.test(`${table} history blocks deletion`, async () => {
-      state.history[table].push({ id: randomUUID(), property_id: property.id });
-      const response = await request(`/${property.id}`, { method: 'DELETE', version: property.updated_at });
-      assert.equal(response.status, 409);
-      assert.equal((await response.json()).error.code, 'PROPERTY_HAS_HISTORY');
-      assert.equal(state.rows.has(property.id), true);
-      state.history[table].length = 0;
-    });
-  }
-
-  await t.test('a relation inserted after the history check is rejected by FK and the property survives', async () => {
-    state.control.beforeMutation = () => state.history.inspections.push({ id: randomUUID(), property_id: property.id });
-    const response = await request(`/${property.id}`, { method: 'DELETE', version: property.updated_at });
+  await t.test('a stale version blocks deletion', async () => {
+    const response = await request(`/${property.id}`, { method: 'DELETE', version: '2020-01-01T00:00:00' });
     assert.equal(response.status, 409);
+    assert.equal((await response.json()).error.code, 'PROPERTY_MODIFIED');
     assert.equal(state.rows.has(property.id), true);
-    state.history.inspections.length = 0;
+  });
+
+  await t.test('missing deletion SQL returns a safe error', async () => {
+    state.control.error = { code: 'PGRST202', status: 404 };
+    const response = await request(`/${property.id}`, { method: 'DELETE', version: property.updated_at });
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error.code, 'PROPERTY_DELETION_UNAVAILABLE');
+    assert.equal(state.rows.has(property.id), true);
   });
 
   await t.test('eligible property deletion succeeds and missing records return 404', async () => {
     assert.equal((await request(`/${property.id}`, { method: 'DELETE', version: property.updated_at })).status, 204);
+    assert.equal((await request(`/${property.id}`, { method: 'DELETE', version: property.updated_at })).status, 404);
     assert.equal((await request(`/${property.id}`)).status, 404);
     assert.equal((await request('/not-a-uuid')).status, 400);
   });
@@ -214,10 +211,11 @@ test('property CRUD and validation use the authenticated data boundary', async t
   });
 });
 
-test('property deletion remains unavailable until referential protection is verified', async () => {
-  const { propertyService, rows } = createPropertyFixture({ deletionEnabled: false });
+test('property deletion respects the server configuration', async () => {
+  const { propertyService, rows, requests } = createPropertyFixture({ deletionEnabled: false });
   const id = randomUUID();
   rows.set(id, { ...validProperty(), id, updated_at: '2026-01-01T00:00:00' });
   await assert.rejects(() => propertyService.remove({ accessToken: 'admin-token' }, id, '"2026-01-01T00:00:00"'), error => error.code === 'PROPERTY_DELETION_UNAVAILABLE');
   assert.equal(rows.has(id), true);
+  assert.equal(requests.length, 0);
 });

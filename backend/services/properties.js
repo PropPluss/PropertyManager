@@ -9,14 +9,14 @@ const EDITABLE_FIELDS = [...REQUIRED_TEXT, 'latitude', 'longitude', 'surface_are
 const DECIMAL_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 const NUMBER_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
-function databaseResult({ data, error, count, status }, mutation = false) {
-  if (!error) return { data, count };
+function databaseResult({ data, error, status }, mutation = false) {
+  if (!error) return { data };
   if (status === 401) throw unauthorized();
   if (error.code === '42501' || status === 403) {
     throw new ApiError(403, 'DATA_ACCESS_DENIED', 'Contul nu are acces la aceste date. Contactează administratorul.');
   }
   if (error.code === '23503') {
-    throw new ApiError(409, 'PROPERTY_HAS_HISTORY', 'Proprietatea are înregistrări asociate și nu poate fi ștearsă.');
+    throw new ApiError(409, 'PROPERTY_IN_USE', 'Alte înregistrări asociate împiedică ștergerea proprietății.');
   }
   if (['23514', '23502', '22001', '22003', '22007', '22P02'].includes(error.code)) {
     throw new ApiError(400, 'INVALID_PROPERTY', 'Datele proprietății nu respectă cerințele bazei de date. Verifică valorile introduse.');
@@ -225,24 +225,20 @@ function createPropertyService({ createDataClient, deletionEnabled = false }) {
   async function remove(auth, id, versionHeader) {
     validateId(id);
     const version = parseVersion(versionHeader);
-    const db = client(auth);
-    const previous = await read(db, id);
-    if (previous.updated_at !== version) throw new ApiError(409, 'PROPERTY_MODIFIED', 'Proprietatea a fost modificată. Reîncarcă datele înainte de ștergere.');
-    const related = await Promise.all(['inspections', 'repairs', 'rents'].map(table =>
-      db.from(table).select('id', { count: 'exact', head: true }).eq('property_id', id).retry(false)));
-    for (const result of related) {
-      const { count } = databaseResult(result);
-      if (count === null || count === undefined) throw new ApiError(503, 'HISTORY_CHECK_UNAVAILABLE', 'Istoricul proprietății nu poate fi verificat momentan.');
-      if (count > 0) throw new ApiError(409, 'PROPERTY_HAS_HISTORY', 'Proprietatea are inspecții, reparații sau chirii asociate și nu poate fi ștearsă.');
-    }
     if (!deletionEnabled) {
       throw new ApiError(503, 'PROPERTY_DELETION_UNAVAILABLE', 'Ștergerea proprietăților nu este disponibilă momentan. Contactează administratorul.');
     }
-    const { data } = databaseResult(await db.from('properties').delete().eq('id', id)
-      .eq('updated_at', version).select('id').maybeSingle().retry(false), true);
-    if (!data) {
-      await read(db, id);
+    const result = await client(auth).rpc('delete_property_with_history', { p_property_id: id, p_version: version }).retry(false);
+    if (result.error?.code === 'P0002') throw new ApiError(404, 'PROPERTY_NOT_FOUND', 'Proprietatea nu a fost găsită.');
+    if (result.error?.code === '40001') {
       throw new ApiError(409, 'PROPERTY_MODIFIED', 'Proprietatea a fost modificată. Reîncarcă datele înainte de ștergere.');
+    }
+    if (['PGRST202', '42883'].includes(result.error?.code)) {
+      throw new ApiError(503, 'PROPERTY_DELETION_UNAVAILABLE', 'Ștergerea proprietăților nu este configurată. Contactează administratorul.');
+    }
+    const { data } = databaseResult(result, true);
+    if (data !== id.toLowerCase()) {
+      throw new ApiError(503, 'PROPERTY_SERVICE_UNAVAILABLE', 'Ștergerea nu a putut fi confirmată. Reîncarcă lista proprietăților.');
     }
   }
 

@@ -256,14 +256,14 @@ test('rent APIs execute the actual PostgreSQL functions and enforce history inte
     await f.as('owner', "set timezone='UTC'");
   });
 
-  await t.test('rent history blocks property deletion in the API and in the actual FK', async () => {
+  await t.test('property deletion removes rent history through the API transaction', async () => {
     const property = await (await request({ suffix: '' })).json();
+    await assert.rejects(f.as('admin', 'delete from public.properties where id=$1', [f.propertyId]), { code: '23503' });
     const response = await fetch(`${base}/${f.propertyId}`, { method: 'DELETE', headers: {
       Authorization: 'Bearer admin', 'If-Match': `"${property.property.updated_at}"`,
     } });
-    assert.equal(response.status, 409);
-    assert.equal((await response.json()).error.code, 'PROPERTY_HAS_HISTORY');
-    await assert.rejects(f.as('admin', 'delete from public.properties where id=$1', [f.propertyId]), e=>e.code==='23503');
-    assert.equal((await f.as('owner', 'select id from public.properties where id=$1', [f.propertyId])).rows.length, 1);
+    assert.equal(response.status, 204);
+    assert.equal((await f.as('owner', 'select id from public.properties where id=$1', [f.propertyId])).rows.length, 0);
+    assert.equal((await f.as('owner', 'select id from public.rents where property_id=$1', [f.propertyId])).rows.length, 0);
   });
 });

@@ -2,6 +2,8 @@
 
 Verificare locală: **2026-12-17**, branch `feat/alin-remaining-tasks`, pornind de la `main` la `34ec7be` și implementările T9/T10 din același branch. T23 adaugă teste, fixture-uri, comenzi, documentație și configurarea CI. Nu modifică logica aplicației sau schema proiectului Supabase.
 
+Rezultatele descriu comportamentul verificat la acea dată. Comportamentul actual al ștergerii proprietăților și istoricului este descris în [matricea de teste](TEST_MATRIX.md).
+
 | Verificare | Rezultat local |
 | --- | --- |
 | Backend `npm test` | **150 teste trecute**, 0 eșecuri |
@@ -31,7 +33,7 @@ Utilizatorul a cerut trecerea la T23 după T10; aceasta este autorizarea de a co
 - [x] Administrator: creare/editare/ștergere proprietate fără istoric și conflict între două ferestre.
 - [x] Inspector nou: parolă temporară obligatorie, schimbare, autentificare cu parola proprie.
 - [x] Drepturi: inspectorul nu poate administra conturi/proprietăți/chirii; dezactivarea și resetarea afectează o sesiune existentă.
-- [x] Chirii/inspecții: istoric păstrat, valori curente și indicatori recitiți, ștergere blocată dacă există istoric.
+- [x] La data verificării T23, istoricul chiriilor și inspecțiilor era păstrat, iar valorile curente și indicatorii se reciteau. Ștergerea unei proprietăți cu istoric era blocată la acea dată.
 - [x] Filtre, revenire din detalii și ecran îngust pe aplicația reală.
 - [ ] GitHub Actions: rulare după commit/push; workflow-ul este configurat, fără a pretinde o rulare remote deja efectuată.
 - [ ] T26: regresie după integrarea callback-urilor GIS și modulului de reparații; testarea concurenței PostgreSQL pe conexiuni multiple într-un mediu de staging dedicat.

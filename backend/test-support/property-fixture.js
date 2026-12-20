@@ -38,6 +38,17 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
       if (table === 'property_map_locations') {
         return Response.json({ code: 'PGRST202', message: 'Repair markers are not installed in the legacy property fixture.' }, { status: 404 });
       }
+      if (table === 'delete_property_with_history') {
+        const { p_property_id: id, p_version: version } = JSON.parse(options.body);
+        const property = rows.get(id);
+        if (!property) return Response.json({ code: 'P0002' }, { status: 404 });
+        if (property.updated_at !== version) return Response.json({ code: '40001' }, { status: 409 });
+        for (const [table, records] of Object.entries(history)) {
+          history[table] = records.filter(record => record.property_id !== id);
+        }
+        rows.delete(id);
+        return Response.json(id);
+      }
       if (table === 'property_inspection_history') {
         const { p_property_id: propertyId, p_offset: offset } = JSON.parse(options.body);
         if (!rows.has(propertyId)) return Response.json(null);
@@ -51,7 +62,7 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
         return Response.json(inspections);
       }
       const id = url.searchParams.get('id')?.slice(3);
-      if (['PATCH', 'DELETE'].includes(method) && control.beforeMutation) {
+      if (method === 'PATCH' && control.beforeMutation) {
         const hook = control.beforeMutation;
         control.beforeMutation = null;
         hook({ id, method });
@@ -86,11 +97,6 @@ function createPropertyFixture({ deletionEnabled = true, resolveToken = token =>
           if (table === 'inspections') history.inspections[history.inspections.findIndex(inspection => inspection.id === row.id)] = row;
           else rows.set(row.id, row);
         }
-      } else if (method === 'DELETE') {
-        if (selected.some(row => Object.values(history).some(records => records.some(record => record.property_id === row.id)))) {
-          return Response.json({ code: '23503', message: 'foreign key constraint' }, { status: 409 });
-        }
-        for (const row of selected) rows.delete(row.id);
       }
       if (method === 'GET') {
         const order = url.searchParams.get('order');
